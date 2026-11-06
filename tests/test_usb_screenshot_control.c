@@ -27,6 +27,15 @@ static size_t control_reply_ping(char *p, size_t n, const struct sxnu_control_fr
 static size_t control_reply_status(char *p, size_t n, const struct sxnu_control_frame *f,
     const struct qcom_usb_debug_status *s)
 { return control_reply_ping(p, n, f, s); }
+/* The handler now hands a bootloader request to the reset layer and lets the transmitter drain.
+ * Neither the layer nor the console is part of this model, so both are stubbed: the checks below are
+ * about the wire rules (backpressure, stale sequence, reboot gate), not about the SoC reset. */
+unsigned qcom_usb_debug_control_fastboot;
+struct usb_log_buffer_stub { unsigned pending; } usb_log_buffer;
+int qcom_reset_request(int mode) { (void)mode; return 1; }
+static unsigned soc_usb_buffer_pending(struct usb_log_buffer_stub *buffer) { return buffer->pending; }
+static void delay_us(unsigned int a, unsigned int b) { (void)a; (void)b; }
+
 #include "control-handler.inc"
 static int capture(void *cookie, uint8_t *rgb, size_t capacity, uint32_t *w, uint32_t *h)
 {

@@ -12,7 +12,7 @@ import zlib
 FRAME_BYTES = 128
 REPLY_BYTES = 512
 WORK_BYTES = 256
-VERBS = ('HELLO', 'PING', 'STATUS', 'REBOOT', 'SCREENSHOT', 'SHOTNEXT')
+VERBS = ('HELLO', 'PING', 'STATUS', 'REBOOT', 'REBOOT-FASTBOOT', 'SCREENSHOT', 'SHOTNEXT')
 FIELD_KEYS = frozenset((
     'session', 'last_seq', 'control', 'rx', 'rxo', 'tx', 'poll', 'usb',
     'er', 'bp', 'bo', 'ev', 'gen', 'rej', 'state', 'result',

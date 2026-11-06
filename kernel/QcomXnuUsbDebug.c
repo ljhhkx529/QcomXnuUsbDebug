@@ -62,6 +62,8 @@ static struct {
 static volatile unsigned int control_started, control_enabled;
 static volatile unsigned int control_hook_owned, control_reboot_requested;
 static volatile unsigned int control_reboot_taken, control_reboot_armed;
+/* 1 when the accepted request asked for the bootloader target; the reset worker reads it. */
+volatile unsigned int qcom_usb_debug_control_fastboot;
 static volatile uint32_t control_rejected, control_reply_count, control_failures;
 static volatile uint32_t control_reboot_seq, control_reboot_generation;
 static volatile uint64_t control_reboot_session;
@@ -1038,6 +1040,15 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         reply_bytes = sxnu_control_reply_finish(&writer);
         break;
     }
+    case SXNU_CONTROL_VERB_REBOOT_FASTBOOT:
+        if (__atomic_load_n(&control_reboot_requested, __ATOMIC_ACQUIRE) ||
+            __atomic_load_n(&control_reboot_taken, __ATOMIC_ACQUIRE))
+            reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "ERR", "busy");
+        else {
+            reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "OK", "queued");
+            reboot_accepted = 1;
+        }
+        break;
     case SXNU_CONTROL_VERB_REBOOT:
         if (!__atomic_load_n(&control_hook_owned, __ATOMIC_ACQUIRE))
             reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "ERR", "nohook");
@@ -1062,7 +1073,10 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         return;
     }
     if (shot_bytes) (void)qcom_usb_shot_commit(shot_bytes);
-    if (accepted == SXNU_CONTROL_VERB_REBOOT && reboot_accepted) {
+    if ((accepted == SXNU_CONTROL_VERB_REBOOT ||
+         accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT) && reboot_accepted) {
+        __atomic_store_n(&qcom_usb_debug_control_fastboot,
+                         accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT ? 1u : 0u, __ATOMIC_RELEASE);
         qcom_usb_shot_cancel();
         __atomic_store_n(&control_reboot_seq, frame->seq, __ATOMIC_RELAXED);
         __atomic_store_n(&control_reboot_session, frame->session, __ATOMIC_RELAXED);
@@ -1070,6 +1084,17 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         __atomic_store_n(&control_reboot_taken, 0u, __ATOMIC_RELAXED);
         __atomic_store_n(&control_reboot_armed, 0u, __ATOMIC_RELAXED);
         __atomic_store_n(&control_reboot_requested, 1u, __ATOMIC_RELEASE);
+        if (accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT) {
+            /* The bootloader target does not need the unmount path the plain REBOOT worker takes:
+             * give the transmitter a bounded window so the ACK is not truncated, then hand the
+             * request to the reset layer, which owns the arbiter write and the firmware reset. */
+            extern int qcom_reset_request(int mode);
+            for (unsigned int n = 0; n < 2000u; ++n) {
+                if (soc_usb_buffer_pending(&usb_log_buffer) == 0) break;
+                delay_us(0, 100);
+            }
+            (void)qcom_reset_request(1);
+        }
     }
 }
 static void control_service(const uint8_t *bytes, size_t count, uint32_t generation,

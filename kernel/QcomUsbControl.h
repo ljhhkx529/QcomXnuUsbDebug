@@ -25,7 +25,9 @@ enum sxnu_control_verb {
     SXNU_CONTROL_VERB_STATUS,
     SXNU_CONTROL_VERB_REBOOT,
     SXNU_CONTROL_VERB_SCREENSHOT,
-    SXNU_CONTROL_VERB_SHOTNEXT
+    SXNU_CONTROL_VERB_SHOTNEXT,
+    /* Asks the reset layer for the bootloader target instead of a plain reset. */
+    SXNU_CONTROL_VERB_REBOOT_FASTBOOT
 };
 
 struct sxnu_control_frame {
@@ -109,6 +111,11 @@ sxnu_control_parse_verb(const uint8_t *text, size_t bytes)
     if (bytes == 6u && text[0] == 'R' && text[1] == 'E' && text[2] == 'B' &&
         text[3] == 'O' && text[4] == 'O' && text[5] == 'T')
         return SXNU_CONTROL_VERB_REBOOT;
+    if (bytes == 15u && text[0] == 'R' && text[1] == 'E' && text[2] == 'B' &&
+        text[3] == 'O' && text[4] == 'O' && text[5] == 'T' && text[6] == '-' &&
+        text[7] == 'F' && text[8] == 'A' && text[9] == 'S' && text[10] == 'T' &&
+        text[11] == 'B' && text[12] == 'O' && text[13] == 'O' && text[14] == 'T')
+        return SXNU_CONTROL_VERB_REBOOT_FASTBOOT;
     if (bytes == 10u && text[0] == 'S' && text[1] == 'C' && text[2] == 'R' &&
         text[3] == 'E' && text[4] == 'E' && text[5] == 'N' && text[6] == 'S' &&
         text[7] == 'H' && text[8] == 'O' && text[9] == 'T') return SXNU_CONTROL_VERB_SCREENSHOT;
@@ -128,6 +135,7 @@ sxnu_control_verb_name(enum sxnu_control_verb verb)
     case SXNU_CONTROL_VERB_REBOOT: return "REBOOT";
     case SXNU_CONTROL_VERB_SCREENSHOT: return "SCREENSHOT";
     case SXNU_CONTROL_VERB_SHOTNEXT: return "SHOTNEXT";
+    case SXNU_CONTROL_VERB_REBOOT_FASTBOOT: return "REBOOT-FASTBOOT";
     default: return "";
     }
 }
@@ -239,7 +247,7 @@ sxnu_control_accept(const struct sxnu_control_state *state,
 {
     if (!state || !frame) return SXNU_CONTROL_VERB_INVALID;
     if (frame->verb < SXNU_CONTROL_VERB_HELLO ||
-        frame->verb > SXNU_CONTROL_VERB_SHOTNEXT) return SXNU_CONTROL_VERB_INVALID;
+        frame->verb > SXNU_CONTROL_VERB_REBOOT_FASTBOOT) return SXNU_CONTROL_VERB_INVALID;
     if (frame->verb == SXNU_CONTROL_VERB_HELLO)
         return frame->session == 0 && frame->seq == 0 ?
                SXNU_CONTROL_VERB_HELLO : SXNU_CONTROL_VERB_INVALID;
@@ -255,7 +263,7 @@ sxnu_control_commit(struct sxnu_control_state *state,
                     enum sxnu_control_verb accepted)
 {
     if (!state || !frame || accepted < SXNU_CONTROL_VERB_HELLO ||
-        accepted > SXNU_CONTROL_VERB_SHOTNEXT || frame->verb != accepted) return 0;
+        accepted > SXNU_CONTROL_VERB_REBOOT_FASTBOOT || frame->verb != accepted) return 0;
     if (accepted == SXNU_CONTROL_VERB_HELLO)
         return frame->session == 0 && frame->seq == 0;
     if (!state->session || frame->seq == 0 || frame->session != state->session ||

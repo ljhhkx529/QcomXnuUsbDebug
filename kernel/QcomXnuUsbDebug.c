@@ -1090,6 +1090,9 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
                 if (soc_usb_buffer_pending(&usb_log_buffer) == 0) break;
                 delay_us(0, 100);
             }
+            /* Claim the request before asking the layer, so the module's own reboot worker cannot
+             * take it as well: one accepted request must not be committed twice. */
+            (void)qcom_usb_debug_control_take_reboot();
             (void)qcom_reset_request(accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT ? 1 : 0);
         }
     }
@@ -1171,8 +1174,7 @@ int qcom_usb_debug_control_arm_reboot(void)
     uint64_t flags;
     uint32_t generation;
     int armed = 0;
-    if (!__atomic_load_n(&control_hook_owned, __ATOMIC_ACQUIRE) ||
-        !__atomic_load_n(&control_reboot_requested, __ATOMIC_ACQUIRE) ||
+    if (!__atomic_load_n(&control_reboot_requested, __ATOMIC_ACQUIRE) ||
         !__atomic_load_n(&control_reboot_taken, __ATOMIC_ACQUIRE) || !acquire(&flags)) return 0;
     generation = __atomic_load_n(&control_reboot_generation, __ATOMIC_ACQUIRE);
     if (native.status.phase == QCOM_USB_DEBUG_ACTIVE && native.core_initialized &&

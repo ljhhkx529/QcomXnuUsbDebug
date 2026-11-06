@@ -91,17 +91,14 @@ static uint64_t counter(void)
     return value;
 }
 static void diag_reset(unsigned int seconds);
+/* Every reset goes through the reset layer, so this file owns no SMC sequence and no longer parks
+ * forever when a build leaves the diagnostic reset out: without QUD_PSCI_SMC_RESET the layer still
+ * resets the board, which is what the panic path needs to make progress at all. */
+extern int qcom_reset_request(int mode);
 static void platform_smc_reset(void)
 {
-    /* Existing hardware-qualified final reset sequence. The diagnostic path
-     * and the opted-in control callback share this exact clobber contract. */
-#if QUD_PSCI_SMC_RESET
-    __asm__ volatile("movz w0, #9\nmovk w0, #0x8400, lsl #16\n"
-                     "mov x1, xzr\nmov x2, xzr\nmov x3, xzr\ndsb sy\nsmc #0"
-                     ::: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7",
-                         "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15",
-                         "x16", "x17", "memory");
-#endif
+    (void)qcom_reset_request(0);
+    /* Only reachable if the firmware refused: stay put rather than return into a torn-down console. */
     for (;;) __asm__ volatile("wfe" ::: "memory");
 }
 static int qcom_usb_control_halt_restart(unsigned int type)
@@ -1050,10 +1047,10 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         }
         break;
     case SXNU_CONTROL_VERB_REBOOT:
-        if (!__atomic_load_n(&control_hook_owned, __ATOMIC_ACQUIRE))
-            reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "ERR", "nohook");
-        else if (__atomic_load_n(&control_reboot_requested, __ATOMIC_ACQUIRE) ||
-                 __atomic_load_n(&control_reboot_taken, __ATOMIC_ACQUIRE))
+        /* A hook is no longer a precondition: the reset layer performs the reset itself, so this
+         * answers for a plain reboot the same way the bootloader verb does. */
+        if (__atomic_load_n(&control_reboot_requested, __ATOMIC_ACQUIRE) ||
+            __atomic_load_n(&control_reboot_taken, __ATOMIC_ACQUIRE))
             reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "ERR", "busy");
         else {
             reply_bytes = control_reply_reboot(reply, sizeof(reply), frame, "OK", "queued");
@@ -1084,16 +1081,16 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         __atomic_store_n(&control_reboot_taken, 0u, __ATOMIC_RELAXED);
         __atomic_store_n(&control_reboot_armed, 0u, __ATOMIC_RELAXED);
         __atomic_store_n(&control_reboot_requested, 1u, __ATOMIC_RELEASE);
-        if (accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT) {
-            /* The bootloader target does not need the unmount path the plain REBOOT worker takes:
-             * give the transmitter a bounded window so the ACK is not truncated, then hand the
-             * request to the reset layer, which owns the arbiter write and the firmware reset. */
-            extern int qcom_reset_request(int mode);
+        {
+            /* Neither mode needs the unmount path reboot_kernel takes, which never completes on this
+             * UFS driver: give the transmitter a bounded window so the ACK is not truncated, then
+             * hand the request to the reset layer, which owns the arbiter write and the firmware
+             * reset. Mode 1 asks for the bootloader target, mode 0 for a plain reset. */
             for (unsigned int n = 0; n < 2000u; ++n) {
                 if (soc_usb_buffer_pending(&usb_log_buffer) == 0) break;
                 delay_us(0, 100);
             }
-            (void)qcom_reset_request(1);
+            (void)qcom_reset_request(accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT ? 1 : 0);
         }
     }
 }

@@ -32,7 +32,11 @@ static size_t control_reply_status(char *p, size_t n, const struct sxnu_control_
  * about the wire rules (backpressure, stale sequence, reboot gate), not about the SoC reset. */
 unsigned qcom_usb_debug_control_fastboot;
 struct usb_log_buffer_stub { unsigned pending; } usb_log_buffer;
-int qcom_reset_request(int mode) { (void)mode; return 1; }
+/* The handler claims an accepted request so the module worker cannot commit it too, then asks the
+ * reset layer for a mode. The model counts both instead of running either. */
+static int reset_claims, reset_modes;
+int qcom_reset_request(int mode) { ++reset_modes; (void)mode; return 1; }
+int qcom_usb_debug_control_take_reboot(void) { ++reset_claims; return 1; }
 static unsigned soc_usb_buffer_pending(struct usb_log_buffer_stub *buffer) { return buffer->pending; }
 static void delay_us(unsigned int a, unsigned int b) { (void)a; (void)b; }
 
@@ -71,10 +75,12 @@ int main(void)
     /* A plain reboot no longer needs the halt hook, because the reset layer performs the reset. The
      * wire rules still apply: accepted once, refused while a request is in flight. */
     send_request(SXNU_CONTROL_VERB_REBOOT, 5);
+    assert(reset_claims == 1 && reset_modes == 1);
     assert(control_reboot_requested && control_reboot_session == 7 && control_reboot_seq == 5);
     control_reboot_requested = 0;
     send_request(SXNU_CONTROL_VERB_REBOOT_FASTBOOT, 6);
     assert(qcom_usb_debug_control_fastboot == 1);
+    assert(reset_claims == 2 && reset_modes == 2);
     assert(control_reboot_requested && control_reboot_seq == 6);
     assert(!control_hook_owned);
     return 0;

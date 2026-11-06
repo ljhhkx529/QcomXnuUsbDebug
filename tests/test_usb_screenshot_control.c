@@ -68,9 +68,14 @@ int main(void)
     fail_capture = 1; send_request(SXNU_CONTROL_VERB_SCREENSHOT, 3);
     send_request(SXNU_CONTROL_VERB_SHOTNEXT, 4);
     assert(usb_control_context.state.last_seq == 4);
-    send_request(SXNU_CONTROL_VERB_REBOOT, 5); /* no hook: must not queue reset */
-    assert(!control_reboot_requested);
-    control_hook_owned = 1; send_request(SXNU_CONTROL_VERB_REBOOT, 6);
-    assert(control_reboot_requested && control_reboot_session == 7 && control_reboot_seq == 6);
+    /* A plain reboot no longer needs the halt hook, because the reset layer performs the reset. The
+     * wire rules still apply: accepted once, refused while a request is in flight. */
+    send_request(SXNU_CONTROL_VERB_REBOOT, 5);
+    assert(control_reboot_requested && control_reboot_session == 7 && control_reboot_seq == 5);
+    control_reboot_requested = 0;
+    send_request(SXNU_CONTROL_VERB_REBOOT_FASTBOOT, 6);
+    assert(qcom_usb_debug_control_fastboot == 1);
+    assert(control_reboot_requested && control_reboot_seq == 6);
+    assert(!control_hook_owned);
     return 0;
 }

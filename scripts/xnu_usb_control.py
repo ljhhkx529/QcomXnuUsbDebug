@@ -161,7 +161,7 @@ def validate_reply(reply):
     if reply.verb == 'HELLO':
         if reply.status != 'OK' or reply.session == 0:
             raise ControlError('HELLO reply is not a successful kernel session announcement')
-    elif reply.verb in ('REBOOT', 'SCREENSHOT', 'SHOTNEXT'):
+    elif reply.verb in ('REBOOT', 'REBOOT-FASTBOOT', 'SCREENSHOT', 'SHOTNEXT'):
         if 'state' not in reply.fields:
             raise ControlError('command reply lacks its state')
     elif reply.status != 'OK' or not required[reply.verb] <= set(reply.fields):

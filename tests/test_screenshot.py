@@ -27,8 +27,8 @@ def main():
     assert first.verb == 'SCREENSHOT' and data.verb == 'SHOTNEXT'
     assert replies[2].fields['state'] == 'capture-failed'
     assert replies[3].fields['state'] == 'noimage'
-    assert replies[4].fields['state'] == 'nohook'
-    assert replies[5].verb == 'REBOOT' and replies[5].fields['state'] == 'queued'
+    assert replies[4].verb == 'REBOOT' and replies[4].fields['state'] == 'queued'
+    assert replies[5].verb == 'REBOOT-FASTBOOT' and replies[5].fields['state'] == 'queued'
     png, metadata = screenshot.receive_snapshot(first, lambda: data, time.monotonic() + 5)
     expected = bytes(i * 7 for i in range(24))
     assert metadata['width'] == 4 and metadata['height'] == 2

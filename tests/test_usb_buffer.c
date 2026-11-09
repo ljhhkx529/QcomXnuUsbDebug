@@ -119,8 +119,44 @@ static void multiple_cpus(void)
     }
     puts("PASS: four concurrent CPU-style producers and drain preserve complete ordered records and exact loss accounting");
 }
+/* G1.3: the log side of the diagnostic path writes small fixed messages, and a control reply has to get out anyway.
+ * Two hundred 32- and 64-byte messages and one control reply are written into a ring large enough to hold them, then
+ * drained in USB-sized chunks: the counts must be exact, nothing may overflow, and the reply must arrive whole and in
+ * order rather than starved by the messages in front of it. */
+static void small_messages_and_control_replies(void)
+{
+    static const char reply[] = "SXNU1 a1b2c3d4 00000002 DIAGNEXT ok\r\n";
+    const size_t reply_bytes = sizeof reply - 1u;
+    uint8_t small[64];
+    size_t total = 0;
+    unsigned round;
+
+    reset(16384);
+    for (round = 0; round < 2; ++round) {
+        const size_t length = round ? 64u : 32u;
+        int i;
+        for (i = 0; i < 100; ++i) {
+            memset(small, (int)('a' + round), length);
+            assert(soc_usb_buffer_write(&ring, small, length) == length);
+            total += length;
+        }
+    }
+    assert(ring.overflow == 0 && ring.high_water == total);
+    assert(soc_usb_buffer_write(&ring, reply, reply_bytes) == reply_bytes);
+    total += reply_bytes;
+
+    while (soc_usb_buffer_pending(&ring))
+        assert(soc_usb_buffer_drain(&ring, sink, 0, 64));
+    assert(received_bytes == total && ring.accepted == total && ring.overflow == 0);
+    assert(!memcmp(received + received_bytes - reply_bytes, reply, reply_bytes));
+    assert(received[0] == 'a' && received[100u * 32u - 1u] == 'a');
+    assert(received[100u * 32u] == 'b' && received[100u * 32u + 100u * 64u - 1u] == 'b');
+    puts("PASS: repeated 32- and 64-byte messages stay exact and a control reply is neither starved nor reordered");
+}
+
 int main(void)
 {
-    early_and_partial(); nonspinning(); large_backlog(); multiple_cpus();
+    early_and_partial();
+    small_messages_and_control_replies(); nonspinning(); large_backlog(); multiple_cpus();
     return 0;
 }

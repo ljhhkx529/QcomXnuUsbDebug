@@ -61,6 +61,7 @@ static int diag_queue_next(struct sxnu_diag_state *state)
 
 static unsigned diag_ladder_restarts;
 static void diag_ladder_restart(void) { ++diag_ladder_restarts; }
+static unsigned fuxi_audio_diag_resources(void) { return 0; }
 
 #include "control-handler.inc"
 static int capture(void *cookie, uint8_t *rgb, size_t capacity, uint32_t *w, uint32_t *h)

@@ -22,14 +22,16 @@ static void catalogue(void)
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NONE) == 0);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_COUNT) == 0);
     assert(sxnu_diag_step_info(999) == 0);
-    /* The three non-hardware G1 steps are implemented; exactly two later steps write hardware state. */
+    /* G1 plus descriptor create/release are implemented; exactly two later steps write hardware state. */
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP)->implemented);
     unsigned implemented = 0;
     for (i = SXNU_DIAG_STEP_NOOP; i < SXNU_DIAG_STEP_COUNT; ++i)
         if (sxnu_diag_step_info(i)->implemented) ++implemented;
-    assert(implemented == 3);
+    assert(implemented == 5);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP_THREAD)->implemented);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_LOG_SMALL)->implemented);
+    assert(sxnu_diag_step_info(SXNU_DIAG_STEP_DESCRIPTOR_CREATE)->implemented);
+    assert(sxnu_diag_step_info(SXNU_DIAG_STEP_DESCRIPTOR_RELEASE)->implemented);
     assert(writes == 2);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_HWLOCK_CYCLE)->writes);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_SMEM_ALLOCATE)->writes);
@@ -43,7 +45,7 @@ static void catalogue(void)
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_READ_TOC)->touches_smem);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_HWLOCK_IDENTIFY)->touches_mmio);
     assert(!sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP)->touches_smem);
-    puts("PASS: the catalogue implements only the three G1 steps and marks exactly two writing steps");
+    puts("PASS: the catalogue implements G1 and descriptor lifecycle only, with exactly two writing steps");
 }
 
 static void queueing(void)

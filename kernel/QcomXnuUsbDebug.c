@@ -15,6 +15,11 @@
 #include <kern/cpu_number.h>
 #include <pexpert/pexpert.h>
 
+/* Board-owned fixed operations. They accept only the compiled step id and
+ * never a host-provided address, length, attribute or register. */
+extern int fuxi_audio_diag_run(unsigned int step);
+extern unsigned int fuxi_audio_diag_resources(void);
+
 #define NATIVE_CONTEXT_BYTES DWC3_CONTEXT_BYTES
 #define GCC_BYTES QUD_GCC_BYTES
 #define USB_BYTES QUD_DWC3_BYTES
@@ -1007,6 +1012,8 @@ static size_t control_reply_diag(char *reply, size_t capacity,
         !sxnu_control_writer_decimal(&writer, usb_control_context.diag_finishes) ||
         !sxnu_control_writer_text(&writer, " active=") ||
         !sxnu_control_writer_decimal(&writer, usb_control_context.diag_ticket_active) ||
+        !sxnu_control_writer_text(&writer, " resources=") ||
+        !sxnu_control_writer_decimal(&writer, fuxi_audio_diag_resources()) ||
         !sxnu_control_writer_text(&writer, " timeouts=") ||
         !sxnu_control_writer_decimal(&writer, usb_control_context.diag_timeouts)) return 0;
     return sxnu_control_reply_finish(&writer);
@@ -1283,6 +1290,9 @@ int qcom_usb_debug_control_run_diag(uint32_t generation, uint32_t step)
     if (!info || !info->implemented) return SXNU_DIAG_REFUSED;
     if (step == SXNU_DIAG_STEP_NOOP || step == SXNU_DIAG_STEP_NOOP_THREAD)
         return SXNU_DIAG_OK;
+    if (step == SXNU_DIAG_STEP_DESCRIPTOR_CREATE ||
+        step == SXNU_DIAG_STEP_DESCRIPTOR_RELEASE)
+        return fuxi_audio_diag_run(step);
     if (step != SXNU_DIAG_STEP_LOG_SMALL) return SXNU_DIAG_REFUSED;
 
     /* G1.3: exactly 100 records at each fixed size.  No allocation, sleep,

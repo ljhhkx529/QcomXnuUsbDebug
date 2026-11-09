@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import xnu_usb_control as codec
 
 
-def reply(verb, status='OK', fields='provider=ladder state=idle dgen=1 step=0 rc=0 claims=1 finishes=1 active=0 timeouts=0'):
+def reply(verb, status='OK', fields='provider=ladder state=idle dgen=1 step=0 rc=0 claims=1 finishes=1 active=0 resources=0 timeouts=0'):
     body = f'SXNU1R 1122334455667788 00000001 {verb} {status} {fields}'.encode()
     return body + f' {zlib.crc32(body):08x}\n'.encode()
 
@@ -32,14 +32,14 @@ def main():
         decoded = codec.validate_reply(codec.parse_reply(reply(verb)))
         assert decoded.fields['provider'] == 'ladder'
     decoded = codec.validate_reply(codec.parse_reply(reply('DIAGNEXT', 'ERR',
-        'provider=ladder state=idle dgen=1 step=0 rc=-1 claims=1 finishes=1 active=0 timeouts=0')))
+        'provider=ladder state=idle dgen=1 step=0 rc=-1 claims=1 finishes=1 active=0 resources=0 timeouts=0')))
     assert decoded.status == 'ERR' and decoded.fields['rc'] == '-1'
 
     valid = codec.parse_reply(reply('DIAGSTATUS'))
     for name, value in (
             ('provider', 'rawmem'), ('state', 'unknown'), ('dgen', '-1'),
             ('step', '4294967296'), ('rc', '-2147483649'), ('active', '2'),
-            ('claims', '4294967296'), ('finishes', '2'), ('timeouts', '2')):
+            ('resources', '4294967296'), ('claims', '4294967296'), ('finishes', '2'), ('timeouts', '2')):
         refuses(lambda name=name, value=value:
                 codec.validate_reply(replace(valid, fields=dict(valid.fields, **{name: value}))))
     refuses(lambda: codec.validate_reply(codec.parse_reply(reply('DIAGSTATUS', 'ERR'))))

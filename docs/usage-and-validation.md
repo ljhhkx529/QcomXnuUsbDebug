@@ -17,7 +17,7 @@
 1. 保存 SoC 来源、XNU revision、模块源码和归档 SHA、最终镜像 SHA 与启动参数。
 2. 使用消费者已有的临时启动和恢复流程，采集原始 USB 数据及命令/恢复元数据。
 3. 验证 serial、CDC full/high-speed、早期日志、正常 worker、长消息、压力和断线计数。
-4. 发送 HELLO/PING/STATUS；检查 session、控制开关及回压计数。按 `DIAGARM → DIAGNEXT → DIAGSTATUS → DIAGRESET` 依次验收前三项；小日志必须正好捕获 100 条 `G13-32` 与 100 条 `G13-64`，且 overflow/contended 不增长、PING 仍应答。
+4. 发送 HELLO/PING/STATUS；检查 session、控制开关及回压计数。按 `DIAGARM → DIAGNEXT → DIAGSTATUS → DIAGRESET` 依次验收固定阶梯；小日志必须正好捕获 100 条 `G13-32` 与 100 条 `G13-64`。descriptor create 后 `resources=1`，release 后必须为 0；全程 PING 应答。
 5. 显示驱动注册真实扫描来源，保存 PNG 与元数据；与设备可见画面独立对照。
 6. 明确发送 REBOOT，确认正常关机日志、复位和恢复；`queued` 本身不足以验收。
 7. 如测试 panic，只有 `QCOM PANIC END` 表示模块确认两级发送队列排空；无标记不能认定采集完整。

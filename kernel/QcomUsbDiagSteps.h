@@ -34,6 +34,7 @@ struct sxnu_diag_step {
     unsigned touches_smem : 1;   /* reads or maps shared memory */
     unsigned touches_mmio : 1;   /* reads or writes a register window */
     unsigned writes : 1;         /* changes state the DSP or the next boot can observe */
+    unsigned implemented : 1;    /* the worker actually performs it, rather than reporting success for nothing */
 };
 
 /* The catalogue entry, or NULL for an id that is not compiled in. */
@@ -41,5 +42,9 @@ const struct sxnu_diag_step *sxnu_diag_step_info(unsigned id);
 
 /* Queues one fixed step. Refuses an unknown id, and refuses a writing step unless the build allows it. */
 int sxnu_diag_next_id(struct sxnu_diag_state *state, unsigned id);
+
+/* The ladder a single DIAGNEXT walks: the step that follows `completed`, or SXNU_DIAG_STEP_NONE at the end. The verb
+ * grammar carries no argument, so the order is a property of the provider rather than something the host can choose. */
+unsigned sxnu_diag_step_after(unsigned completed);
 
 #endif

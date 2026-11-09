@@ -22,7 +22,12 @@ static void catalogue(void)
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NONE) == 0);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_COUNT) == 0);
     assert(sxnu_diag_step_info(999) == 0);
-    /* Exactly two steps write, and both are the ones a reviewer has to approve. */
+    /* Exactly one step is implemented today, and exactly two write, and both of those need a reviewer. */
+    assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP)->implemented);
+    unsigned implemented = 0;
+    for (i = SXNU_DIAG_STEP_NOOP; i < SXNU_DIAG_STEP_COUNT; ++i)
+        if (sxnu_diag_step_info(i)->implemented) ++implemented;
+    assert(implemented == 1);
     assert(writes == 2);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_HWLOCK_CYCLE)->writes);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_SMEM_ALLOCATE)->writes);
@@ -51,12 +56,34 @@ static void queueing(void)
     assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_COUNT) == SXNU_DIAG_BAD_STATE);
     assert(state.phase == SXNU_DIAG_ARMED && state.step == 0);
 
-    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_TOC) == SXNU_DIAG_OK);
-    assert(state.phase == SXNU_DIAG_QUEUED && state.step == SXNU_DIAG_STEP_READ_TOC);
+    /* A step the worker does not perform is refused, so the ladder cannot advance into one and pretend. */
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_TOC) == SXNU_DIAG_REFUSED);
+    assert(state.phase == SXNU_DIAG_ARMED && state.step == 0);
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_NOOP) == SXNU_DIAG_OK);
+    assert(state.phase == SXNU_DIAG_QUEUED && state.step == SXNU_DIAG_STEP_NOOP);
     /* A second next cannot queue over the first. */
-    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_ITEM) == SXNU_DIAG_BAD_STATE);
-    assert(state.step == SXNU_DIAG_STEP_READ_TOC);
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_NOOP) == SXNU_DIAG_BAD_STATE);
+    assert(state.step == SXNU_DIAG_STEP_NOOP);
     puts("PASS: only an armed provider queues a step, and only one");
+}
+
+static void ladder(void)
+{
+    unsigned step = sxnu_diag_step_after(SXNU_DIAG_STEP_NONE);
+    unsigned seen = 0;
+
+    /* From the start it walks every compiled step once, in catalogue order, and then stops. */
+    assert(step == SXNU_DIAG_STEP_NOOP);
+    while (step != SXNU_DIAG_STEP_NONE) {
+        assert(sxnu_diag_step_info(step) != 0);
+        ++seen;
+        step = sxnu_diag_step_after(step);
+    }
+    assert(seen == SXNU_DIAG_STEP_COUNT - 1u);
+    /* The end is the end: the last step does not wrap around to the first. */
+    assert(sxnu_diag_step_after(SXNU_DIAG_STEP_COUNT - 1u) == SXNU_DIAG_STEP_NONE);
+    assert(sxnu_diag_step_after(999) == SXNU_DIAG_STEP_NONE);
+    puts("PASS: the ladder visits every compiled step once and stops at the end");
 }
 
 static void write_gate(void)
@@ -65,15 +92,18 @@ static void write_gate(void)
     sxnu_diag_init(&state, 1);
     assert(sxnu_diag_arm(&state) == SXNU_DIAG_OK);
 #if defined(SXNU_DIAG_ALLOW_WRITE_STEPS)
-    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_HWLOCK_CYCLE) == SXNU_DIAG_OK);
-    puts("PASS: a build that allows writes accepts the writing step");
+    /* Even with writes allowed, a step nothing implements stays refused. */
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_HWLOCK_CYCLE) == SXNU_DIAG_REFUSED);
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_NOOP) == SXNU_DIAG_OK);
+    puts("PASS: a build that allows writes still refuses a step nothing implements");
 #else
     assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_HWLOCK_CYCLE) == SXNU_DIAG_REFUSED);
     assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_SMEM_ALLOCATE) == SXNU_DIAG_REFUSED);
     assert(state.phase == SXNU_DIAG_ARMED && state.step == 0);
-    /* The read-only ladder still works in a build that cannot write. */
-    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_TOC) == SXNU_DIAG_OK);
-    puts("PASS: a default build refuses the writing step and still queues the read-only ones");
+    /* And the unimplemented read-only steps are refused for a different reason. */
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_TOC) == SXNU_DIAG_REFUSED);
+    assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_NOOP) == SXNU_DIAG_OK);
+    puts("PASS: a default build refuses the writing step and still queues the one step that is implemented");
 #endif
 }
 
@@ -81,6 +111,7 @@ int main(void)
 {
     catalogue();
     queueing();
+    ladder();
     write_gate();
     return 0;
 }

@@ -4,8 +4,8 @@
 static const struct sxnu_diag_step kSteps[SXNU_DIAG_STEP_COUNT] = {
     [SXNU_DIAG_STEP_NONE] = {"none", 0, 0, 0, 0},
     [SXNU_DIAG_STEP_NOOP] = {"noop", 0, 0, 0, 1},
-    [SXNU_DIAG_STEP_NOOP_THREAD] = {"noop-thread", 0, 0, 0, 0},
-    [SXNU_DIAG_STEP_LOG_SMALL] = {"log-small", 0, 0, 0, 0},
+    [SXNU_DIAG_STEP_NOOP_THREAD] = {"noop-thread", 0, 0, 0, 1},
+    [SXNU_DIAG_STEP_LOG_SMALL] = {"log-small", 0, 0, 0, 1},
     [SXNU_DIAG_STEP_DESCRIPTOR_CREATE] = {"descriptor-create", 1, 0, 0, 0},
     [SXNU_DIAG_STEP_DESCRIPTOR_RELEASE] = {"descriptor-release", 0, 0, 0, 0},
     [SXNU_DIAG_STEP_MAP_CREATE] = {"map-create", 1, 0, 0, 0},

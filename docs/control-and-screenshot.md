@@ -72,13 +72,13 @@ static int capture_rgb(void *cookie, uint8_t *rgb, size_t capacity,
 | REBOOT | `state=queued` | `nohook` 或已有重启请求 |
 | SCREENSHOT | `state=ready`，宽高、原始/编码长度、CRC、frame、encoding | `unavailable`、`capture-failed`、`busy` |
 | SHOTNEXT | `state=data`，frame/offset/data | `noimage` 或 `done` |
-| DIAGSTATUS | `provider=noop`、state/dgen/step/rc 及 claims/finishes/active/timeouts | 会话/序号/CRC 不合法时拒绝 |
+| DIAGSTATUS | `provider=ladder`、state/dgen/step/rc 及 claims/finishes/active/timeouts | 会话/序号/CRC 不合法时拒绝 |
 | DIAGARM | `state=armed`，诊断 generation 加一 | 非 idle 时 `ERR rc=-1` |
-| DIAGNEXT | ACK `state=queued step=1`；随后执行固定 NOOP | 未 ARM 时 `ERR rc=-1` |
+| DIAGNEXT | ACK 当前固定 step；当前只实现 NOOP、线程 NOOP、小日志 | 未 ARM 或 step 未实现时返回错误 |
 | DIAGCANCEL | 只取消 armed/queued，返回 idle | running/done/idle 时 `ERR rc=-1` |
-| DIAGRESET | done/failed 回到 idle | 其他状态 `ERR rc=-1` |
+| DIAGRESET | done/failed 回到 idle，并保留下一 step | 其他状态 `ERR rc=-1` |
 
-当前 diagnostic provider 固定为 `noop`：`DIAGNEXT` 应答成功入队并提交 sequence 后，由一个一次性正常内核线程执行固定空操作，USB worker 再提交结果。claims/finishes/active/timeouts 用于审计领取、返回、活动资源和 deadline；重复领取及迟到 completion 不得改变新 generation。它不创建音频线程，不映射 SMEM，不访问任意地址，也不是内核 fault containment。未来 provider 仍必须使用固定 operation id，不能接受主机提供的地址、长度或寄存器编号。
+当前 diagnostic provider 是固定阶梯：`DIAGNEXT` 应答成功入队后，由一个一次性正常内核线程执行当前 operation，USB worker 再提交结果。成功后 `DIAGRESET → DIAGARM → DIAGNEXT` 才进入下一项；`DIAGCANCEL` 明确从第一项重新开始。当前只实现前三项：常量 NOOP、线程 NOOP，以及 100 条 32-byte 加 100 条 64-byte 的有界 `G13-*` 记录。小日志遇到一次短写即以 `SXNU_DIAG_BACKPRESSURE` 失败，不重试掩盖压力。三项均不映射 SMEM、不访问 MMIO，也不是内核 fault containment。
 
 固定 operation id 的清单在 `kernel/QcomUsbDiagSteps.h`：13 个步骤（NOOP、线程 NOOP、小日志、descriptor 建立/释放、
 mapping 建立、三处只读、unmap、锁识别、锁周期、单次分配），每项标注是否触碰共享内存、是否触碰寄存器窗口、
@@ -89,8 +89,8 @@ mapping 建立、三处只读、unmap、锁识别、锁周期、单次分配）�
 - **写入的步骤只在定义了 `SXNU_DIAG_ALLOW_WRITE_STEPS` 的构建里可用**。默认镜像拿不到 `hwlock-cycle` 与
   `smem-allocate`，这是编译期决定，不是主机能商量的运行期开关。
 
-`sxnu_diag_step_after()` 给出阶梯顺序（纯函数，有测试）。它尚未接入传输层：接入后第一个会被拒绝的是第 2 步，
-在没有设备确认的情况下接入等于凭空改变手机上会发生的事。
+`sxnu_diag_step_after()` 给出阶梯顺序（纯函数，有测试）。传输层只允许前三项推进；下一项
+`descriptor-create` 仍标为未实现，因此 G1.3 结束后继续 `DIAGNEXT` 会被明确拒绝，不能误报硬件步骤成功。
 
 frame 是生成快照的命令序号；每块最多 192 字节，使用 hex 放入 data 字段。`encoding=rgb` 表示紧密 RGB888；`rle` 为连续 `[count,R,G,B]` 四字节组，count 为 1..255，仅当编码较短时采用。CRC32 针对解码后的整帧 RGB。Mac 校验会话、事务、frame、严格连续 offset、长度及整帧 CRC，之后用标准库生成 8bit RGB PNG，并打印尺寸、CRC 和 SHA256。
 

@@ -22,12 +22,14 @@ static void catalogue(void)
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NONE) == 0);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_COUNT) == 0);
     assert(sxnu_diag_step_info(999) == 0);
-    /* Exactly one step is implemented today, and exactly two write, and both of those need a reviewer. */
+    /* The three non-hardware G1 steps are implemented; exactly two later steps write hardware state. */
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP)->implemented);
     unsigned implemented = 0;
     for (i = SXNU_DIAG_STEP_NOOP; i < SXNU_DIAG_STEP_COUNT; ++i)
         if (sxnu_diag_step_info(i)->implemented) ++implemented;
-    assert(implemented == 1);
+    assert(implemented == 3);
+    assert(sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP_THREAD)->implemented);
+    assert(sxnu_diag_step_info(SXNU_DIAG_STEP_LOG_SMALL)->implemented);
     assert(writes == 2);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_HWLOCK_CYCLE)->writes);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_SMEM_ALLOCATE)->writes);
@@ -41,7 +43,7 @@ static void catalogue(void)
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_READ_TOC)->touches_smem);
     assert(sxnu_diag_step_info(SXNU_DIAG_STEP_HWLOCK_IDENTIFY)->touches_mmio);
     assert(!sxnu_diag_step_info(SXNU_DIAG_STEP_NOOP)->touches_smem);
-    puts("PASS: the catalogue is contiguous, unique, and marks exactly two writing steps");
+    puts("PASS: the catalogue implements only the three G1 steps and marks exactly two writing steps");
 }
 
 static void queueing(void)
@@ -103,7 +105,7 @@ static void write_gate(void)
     /* And the unimplemented read-only steps are refused for a different reason. */
     assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_READ_TOC) == SXNU_DIAG_REFUSED);
     assert(sxnu_diag_next_id(&state, SXNU_DIAG_STEP_NOOP) == SXNU_DIAG_OK);
-    puts("PASS: a default build refuses the writing step and still queues the one step that is implemented");
+    puts("PASS: a default build refuses writing steps and queues an implemented G1 step");
 #endif
 }
 

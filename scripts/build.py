@@ -12,6 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 UNITS = ('kernel/QcomXnuUsbDebug.c', 'kernel/QcomUsbScreenshot.c',
+         'kernel/QcomUsbDiagSteps.c',
          'usb/Dwc3.c', 'soc/QcomUsbQualify.c',
          'soc/QcomUsbDmaDomain.c')
 
@@ -114,7 +115,8 @@ def main():
         required = {'_qcom_usb_debug_' + s for s in
                     ('init', 'write', 'putc', 'poll', 'panic_prepare', 'panic_drain', 'stop', 'get_status',
                      'control_start', 'control_take_reboot', 'control_arm_reboot',
-                     'control_take_diag', 'control_poll_diag', 'control_complete_diag',
+                     'control_take_diag', 'control_poll_diag', 'control_run_diag',
+                     'control_complete_diag',
                      'control_reboot_failed', 'wait_drained', 'register_screenshot', 'register_framebuffer')}
         if not required <= defined:
             raise RuntimeError('missing public API exports')

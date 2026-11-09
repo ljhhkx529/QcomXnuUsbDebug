@@ -170,7 +170,7 @@ def validate_reply(reply):
         if not {'provider', 'state', 'dgen', 'step', 'rc', 'claims', 'finishes',
                 'active', 'timeouts'} <= set(reply.fields):
             raise ControlError('diagnostic reply lacks its fixed state fields')
-        if reply.fields['provider'] != 'noop' or reply.fields['state'] not in {
+        if reply.fields['provider'] != 'ladder' or reply.fields['state'] not in {
                 'disabled', 'idle', 'armed', 'queued', 'running', 'done', 'failed'}:
             raise ControlError('diagnostic provider or state is outside the fixed set')
         try:

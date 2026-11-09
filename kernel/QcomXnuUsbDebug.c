@@ -993,7 +993,7 @@ static size_t control_reply_diag(char *reply, size_t capacity,
     sxnu_control_writer_init(&writer, reply, capacity);
     if (!sxnu_control_reply_start(&writer, frame->session, frame->seq, frame->verb,
                                   command_result ? "ERR" : "OK") ||
-        !sxnu_control_writer_text(&writer, " provider=noop state=") ||
+        !sxnu_control_writer_text(&writer, " provider=ladder state=") ||
         !sxnu_control_writer_text(&writer, sxnu_diag_phase_name(diag->phase)) ||
         !sxnu_control_writer_text(&writer, " dgen=") ||
         !sxnu_control_writer_decimal(&writer, diag->generation) ||
@@ -1062,8 +1062,9 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         diag_result = usb_control_context.diag_ticket_active ? SXNU_DIAG_BAD_STATE :
                       sxnu_diag_reset(&diag_candidate);
         diag_update = diag_result == SXNU_DIAG_OK;
-        /* A reset puts the ladder back at its first step: an operator who resets is starting over, not resuming. */
-        if (diag_update) diag_ladder_restart();
+        /* Reset closes one generation but deliberately preserves the ladder
+         * cursor.  DIAGCANCEL is the explicit restart operation.  Resetting
+         * the cursor here made the second compiled step unreachable. */
         reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_SCREENSHOT: {
@@ -1269,6 +1270,10 @@ int qcom_usb_debug_control_poll_diag(void)
 int qcom_usb_debug_control_run_diag(uint32_t generation, uint32_t step)
 {
     const struct sxnu_diag_step *info;
+    static const char prefix32[] = "G13-32 ";
+    static const char prefix64[] = "G13-64 ";
+    uint8_t message[64];
+    unsigned int round, record, i;
     /* Called from the diagnostic worker thread: the ticket must still be the one it was claimed with, and the step must
      * be compiled in and implemented. Everything else is refused rather than reported as success. */
     if (!usb_control_context.diag_ticket_active ||
@@ -1276,8 +1281,23 @@ int qcom_usb_debug_control_run_diag(uint32_t generation, uint32_t step)
         usb_control_context.diag_ticket.step != step) return SXNU_DIAG_STALE;
     info = sxnu_diag_step_info(step);
     if (!info || !info->implemented) return SXNU_DIAG_REFUSED;
-    /* The one implemented step is the no-op: its whole content is that a thread ran and returned. Steps that touch
-     * memory or registers get their own implementation here, one at a time. */
+    if (step == SXNU_DIAG_STEP_NOOP || step == SXNU_DIAG_STEP_NOOP_THREAD)
+        return SXNU_DIAG_OK;
+    if (step != SXNU_DIAG_STEP_LOG_SMALL) return SXNU_DIAG_REFUSED;
+
+    /* G1.3: exactly 100 records at each fixed size.  No allocation, sleep,
+     * MMIO or SMEM access is permitted.  A short enqueue is a terminal result;
+     * retrying would hide the backpressure this step exists to measure. */
+    for (round = 0; round < 2u; ++round) {
+        const size_t length = round ? 64u : 32u;
+        const char *prefix = round ? prefix64 : prefix32;
+        for (i = 0; i < length; ++i) message[i] = (uint8_t)(round ? 'b' : 'a');
+        bytes_copy(message, prefix, sizeof(prefix32) - 1u);
+        message[length - 1u] = '\n';
+        for (record = 0; record < 100u; ++record)
+            if (qcom_usb_debug_write(message, length) != length)
+                return SXNU_DIAG_BACKPRESSURE;
+    }
     return SXNU_DIAG_OK;
 }
 

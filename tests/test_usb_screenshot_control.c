@@ -59,7 +59,8 @@ static int diag_queue_next(struct sxnu_diag_state *state)
     return SXNU_DIAG_OK;
 }
 
-static void diag_ladder_restart(void) {}
+static unsigned diag_ladder_restarts;
+static void diag_ladder_restart(void) { ++diag_ladder_restarts; }
 
 #include "control-handler.inc"
 static int capture(void *cookie, uint8_t *rgb, size_t capacity, uint32_t *w, uint32_t *h)
@@ -133,6 +134,7 @@ int main(void)
     send_request(SXNU_CONTROL_VERB_DIAGCANCEL, 12);
     assert(usb_control_context.diag.phase == SXNU_DIAG_IDLE &&
            usb_control_context.diag.last_rc == SXNU_DIAG_CANCELLED);
+    assert(diag_ladder_restarts == 1);
     send_request(SXNU_CONTROL_VERB_DIAGRESET, 13);
     assert(usb_control_context.state.last_seq == 13 &&
            usb_control_context.diag.phase == SXNU_DIAG_IDLE);
@@ -143,5 +145,6 @@ int main(void)
     usb_control_context.diag_ticket_active = 0;
     send_request(SXNU_CONTROL_VERB_DIAGRESET, 15);
     assert(usb_control_context.diag.phase == SXNU_DIAG_IDLE);
+    assert(diag_ladder_restarts == 1);
     return 0;
 }

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import xnu_usb_control as codec
 
 
-def reply(verb, status='OK', fields='provider=noop state=idle dgen=1 step=0 rc=0 claims=1 finishes=1 active=0 timeouts=0'):
+def reply(verb, status='OK', fields='provider=ladder state=idle dgen=1 step=0 rc=0 claims=1 finishes=1 active=0 timeouts=0'):
     body = f'SXNU1R 1122334455667788 00000001 {verb} {status} {fields}'.encode()
     return body + f' {zlib.crc32(body):08x}\n'.encode()
 
@@ -30,9 +30,9 @@ def main():
         parsed = codec.parse_request(request)
         assert parsed.verb == verb and parsed.seq == 1
         decoded = codec.validate_reply(codec.parse_reply(reply(verb)))
-        assert decoded.fields['provider'] == 'noop'
+        assert decoded.fields['provider'] == 'ladder'
     decoded = codec.validate_reply(codec.parse_reply(reply('DIAGNEXT', 'ERR',
-        'provider=noop state=idle dgen=1 step=0 rc=-1 claims=1 finishes=1 active=0 timeouts=0')))
+        'provider=ladder state=idle dgen=1 step=0 rc=-1 claims=1 finishes=1 active=0 timeouts=0')))
     assert decoded.status == 'ERR' and decoded.fields['rc'] == '-1'
 
     valid = codec.parse_reply(reply('DIAGSTATUS'))

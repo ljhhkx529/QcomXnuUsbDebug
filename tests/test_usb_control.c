@@ -73,6 +73,31 @@ test_known_crc_and_fragmented_frames(void)
 }
 
 static void
+test_diagnostic_verbs(void)
+{
+    static const struct {
+        const char *name;
+        enum sxnu_control_verb verb;
+    } cases[] = {
+        {"DIAGSTATUS", SXNU_CONTROL_VERB_DIAGSTATUS},
+        {"DIAGARM", SXNU_CONTROL_VERB_DIAGARM},
+        {"DIAGNEXT", SXNU_CONTROL_VERB_DIAGNEXT},
+        {"DIAGCANCEL", SXNU_CONTROL_VERB_DIAGCANCEL},
+        {"DIAGRESET", SXNU_CONTROL_VERB_DIAGRESET},
+    };
+    char text[96];
+    struct sxnu_control_frame parsed;
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        size_t bytes = frame(text, sizeof(text), "1122334455667788", "00000001", cases[i].name);
+        assert(sxnu_control_parse(text, bytes - 1u, &parsed));
+        assert(parsed.verb == cases[i].verb);
+        assert(!strcmp(sxnu_control_verb_name(parsed.verb), cases[i].name));
+    }
+    puts("PASS: all diagnostic verbs use the same bounded CRC/session grammar");
+}
+
+static void
 test_malformed_recovery(void)
 {
     struct sxnu_control_parser parser = {0};
@@ -266,6 +291,7 @@ test_reply_and_budget(void)
 int main(void)
 {
     test_known_crc_and_fragmented_frames();
+    test_diagnostic_verbs();
     test_malformed_recovery();
     test_session_sequence_and_no_action();
     test_exact_length_boundaries();

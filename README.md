@@ -32,12 +32,13 @@ qcom_usb_debug_poll(); /* 定期调用，或应用随附 worker 补丁。 */
 
 ```sh
 python3 scripts/xnu_usb_control.py --socket <capture>/usb-control.sock status
+python3 scripts/xnu_usb_control.py --socket <capture>/usb-control.sock diagstatus
 python3 scripts/xnu_usb_control.py --socket <capture>/usb-control.sock reboot
 python3 scripts/screenshot.py --socket <capture>/usb-control.sock --output <new-image>.png
 ```
 
 以上脚本路径相对模块根目录；尖括号参数需替换为实际路径。截图仅在显示驱动已注册 provider 或固定 CPU 扫描映射时可用，默认不自动读任何显存地址。
 
-启用前，固件需要完成 USB 供电、时钟和 PHY 初始化。模块按单例轮询运行，使用有限的静态缓冲区；断连和深度休眠的支持范围见边界文档。控制协议限于文档列出的命令，不提供 GDB/KDP、远程 shell 或任意内存访问。
+启用前，固件需要完成 USB 供电、时钟和 PHY 初始化。模块按单例轮询运行，使用有限的静态缓冲区；断连和深度休眠的支持范围见边界文档。诊断命令当前只驱动一个编译期固定的 NOOP 状态机，不读取内存或寄存器。控制协议不提供 GDB/KDP、远程 shell 或任意内存访问。
 
 驱动独立维护，设备通过 `drivers/QcomXnuUsbDebug` 子模块引用，远程仓库使用 `unixnu` topic。设备维护者负责 catalog、锁定提交和归档接入。当前代码尚未接入活动设备；原始采集证据保留在来源工作区。

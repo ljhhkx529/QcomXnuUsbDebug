@@ -5,6 +5,7 @@
 #include "QcomXnuUsbDebug.h"
 #include "QcomUsbBuffer.h"
 #include "QcomUsbControl.h"
+#include "QcomUsbDiagnostic.h"
 #include "QcomUsbScreenshot.h"
 #include "../usb/Dwc3.h"
 #include "../soc/QcomUsbQualify.h"
@@ -57,6 +58,10 @@ static struct {
 static struct {
     struct sxnu_control_parser parser;
     struct sxnu_control_state state;
+    struct sxnu_diag_state diag;
+    struct sxnu_diag_ticket diag_ticket;
+    unsigned int diag_ticket_active;
+    uint32_t diag_claims, diag_finishes, diag_timeouts;
     uint64_t seed;
 } usb_control_context;
 static volatile unsigned int control_started, control_enabled;
@@ -851,6 +856,8 @@ static uint64_t control_mix(uint64_t value)
 static void control_rotate_session_owned(void)
 {
     qcom_usb_shot_cancel();
+    sxnu_diag_disconnect(&usb_control_context.diag);
+    usb_control_context.diag_ticket_active = 0u;
     uint64_t next = 0;
     unsigned int attempt;
     for (attempt = 0; attempt < 4u; attempt++) {
@@ -961,6 +968,34 @@ static size_t control_reply_reboot(char *reply, size_t capacity,
         !sxnu_control_writer_text(&writer, reason)) return 0;
     return sxnu_control_reply_finish(&writer);
 }
+static size_t control_reply_diag(char *reply, size_t capacity,
+                                 const struct sxnu_control_frame *frame,
+                                 const struct sxnu_diag_state *diag,
+                                 int command_result)
+{
+    struct sxnu_control_writer writer;
+    int32_t result = command_result ? command_result : diag->last_rc;
+    sxnu_control_writer_init(&writer, reply, capacity);
+    if (!sxnu_control_reply_start(&writer, frame->session, frame->seq, frame->verb,
+                                  command_result ? "ERR" : "OK") ||
+        !sxnu_control_writer_text(&writer, " provider=noop state=") ||
+        !sxnu_control_writer_text(&writer, sxnu_diag_phase_name(diag->phase)) ||
+        !sxnu_control_writer_text(&writer, " dgen=") ||
+        !sxnu_control_writer_decimal(&writer, diag->generation) ||
+        !sxnu_control_writer_text(&writer, " step=") ||
+        !sxnu_control_writer_decimal(&writer, diag->step) ||
+        !sxnu_control_writer_text(&writer, " rc=") ||
+        !sxnu_control_writer_signed(&writer, result) ||
+        !sxnu_control_writer_text(&writer, " claims=") ||
+        !sxnu_control_writer_decimal(&writer, usb_control_context.diag_claims) ||
+        !sxnu_control_writer_text(&writer, " finishes=") ||
+        !sxnu_control_writer_decimal(&writer, usb_control_context.diag_finishes) ||
+        !sxnu_control_writer_text(&writer, " active=") ||
+        !sxnu_control_writer_decimal(&writer, usb_control_context.diag_ticket_active) ||
+        !sxnu_control_writer_text(&writer, " timeouts=") ||
+        !sxnu_control_writer_decimal(&writer, usb_control_context.diag_timeouts)) return 0;
+    return sxnu_control_reply_finish(&writer);
+}
 static void control_handle_frame(const struct sxnu_control_frame *frame,
                                  const struct qcom_usb_debug_status *status,
                                  uint32_t generation)
@@ -970,7 +1005,10 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
     size_t reply_bytes = 0;
     int queued = 0;
     int reboot_accepted = 0;
+    int diag_update = 0;
+    int diag_result = SXNU_DIAG_OK;
     size_t shot_bytes = 0;
+    struct sxnu_diag_state diag_candidate = usb_control_context.diag;
 
     if (accepted == SXNU_CONTROL_VERB_INVALID) {
         (void)__atomic_add_fetch(&control_rejected, 1u, __ATOMIC_RELAXED);
@@ -985,6 +1023,30 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         break;
     case SXNU_CONTROL_VERB_STATUS:
         reply_bytes = control_reply_status(reply, sizeof(reply), frame, status);
+        break;
+    case SXNU_CONTROL_VERB_DIAGSTATUS:
+        reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, SXNU_DIAG_OK);
+        break;
+    case SXNU_CONTROL_VERB_DIAGARM:
+        diag_result = sxnu_diag_arm(&diag_candidate);
+        diag_update = diag_result == SXNU_DIAG_OK;
+        reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
+        break;
+    case SXNU_CONTROL_VERB_DIAGNEXT:
+        diag_result = sxnu_diag_next(&diag_candidate);
+        diag_update = diag_result == SXNU_DIAG_OK;
+        reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
+        break;
+    case SXNU_CONTROL_VERB_DIAGCANCEL:
+        diag_result = sxnu_diag_cancel(&diag_candidate);
+        diag_update = diag_result == SXNU_DIAG_OK;
+        reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
+        break;
+    case SXNU_CONTROL_VERB_DIAGRESET:
+        diag_result = usb_control_context.diag_ticket_active ? SXNU_DIAG_BAD_STATE :
+                      sxnu_diag_reset(&diag_candidate);
+        diag_update = diag_result == SXNU_DIAG_OK;
+        reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_SCREENSHOT: {
         struct qcom_usb_screenshot_info info;
@@ -1072,6 +1134,7 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         (void)__atomic_add_fetch(&control_rejected, 1u, __ATOMIC_RELAXED);
         return;
     }
+    if (diag_update) usb_control_context.diag = diag_candidate;
     if (shot_bytes) (void)qcom_usb_shot_commit(shot_bytes);
     if ((accepted == SXNU_CONTROL_VERB_REBOOT ||
          accepted == SXNU_CONTROL_VERB_REBOOT_FASTBOOT) && reboot_accepted) {
@@ -1146,6 +1209,7 @@ int qcom_usb_debug_control_start(void)
     usb_control_context.seed = counter() ^
                                ((uint64_t)native.status.counter_frequency << 32) ^
                                UINT64_C(0x53584e554354524c);
+    sxnu_diag_init(&usb_control_context.diag, 1);
     usb_control_context.state.generation = dwc3_rx_generation(native.core);
     control_rotate_session_owned();
     release(flags);
@@ -1156,6 +1220,45 @@ int qcom_usb_debug_control_start(void)
     __atomic_store_n(&control_enabled, 1u, __ATOMIC_RELEASE);
     __atomic_store_n(&control_started, 2u, __ATOMIC_RELEASE);
     return 1;
+}
+int qcom_usb_debug_control_take_diag(uint32_t *generation, uint32_t *step)
+{
+    uint64_t frequency, budget;
+    if (!generation || !step || usb_control_context.diag_ticket_active) return 0;
+    frequency = native.status.counter_frequency;
+    if (!frequency) return 0;
+    /* The fixed NOOP worker should finish in one scheduler turn.  250 ms is a
+     * bounded fault window, not a spin wait; expiry is committed by the USB
+     * service when the worker reports back. */
+    budget = frequency / 4u;
+    if (!budget || sxnu_diag_claim(&usb_control_context.diag, counter(), budget,
+                                   &usb_control_context.diag_ticket) != SXNU_DIAG_OK) return 0;
+    usb_control_context.diag_ticket_active = 1u;
+    usb_control_context.diag_claims++;
+    *generation = usb_control_context.diag_ticket.generation;
+    *step = usb_control_context.diag_ticket.step;
+    return 1;
+}
+int qcom_usb_debug_control_poll_diag(void)
+{
+    int rc;
+    if (!usb_control_context.diag_ticket_active) return SXNU_DIAG_BAD_STATE;
+    rc = sxnu_diag_expire(&usb_control_context.diag,
+                          &usb_control_context.diag_ticket, counter());
+    if (rc == SXNU_DIAG_TIMEOUT) usb_control_context.diag_timeouts++;
+    return rc;
+}
+int qcom_usb_debug_control_complete_diag(uint32_t generation, uint32_t step, int result)
+{
+    int rc;
+    if (!usb_control_context.diag_ticket_active ||
+        usb_control_context.diag_ticket.generation != generation ||
+        usb_control_context.diag_ticket.step != step) return SXNU_DIAG_STALE;
+    rc = sxnu_diag_finish(&usb_control_context.diag, &usb_control_context.diag_ticket,
+                          result, counter());
+    if (rc != SXNU_DIAG_STALE) usb_control_context.diag_finishes++;
+    usb_control_context.diag_ticket_active = 0u;
+    return rc;
 }
 int qcom_usb_debug_control_take_reboot(void)
 {

@@ -108,12 +108,13 @@ def main():
         external = symbols('--undefined-only') - defined
         allowed = {'_PE_halt_restart', '_PE_parse_boot_argn', '_cpu_number', '_master_cpu',
                    '_ml_io_map', '_ml_static_vtop', '___stack_chk_guard', '___stack_chk_fail',
-                   '_bzero', '_memcpy', '_memset'}
+                   '_bzero', '_memcpy', '_memset', '_qcom_reset_request'}
         if external - allowed:
             raise RuntimeError('unexpected XNU imports: ' + str(sorted(external - allowed)))
         required = {'_qcom_usb_debug_' + s for s in
                     ('init', 'write', 'putc', 'poll', 'panic_prepare', 'panic_drain', 'stop', 'get_status',
                      'control_start', 'control_take_reboot', 'control_arm_reboot',
+                     'control_take_diag', 'control_poll_diag', 'control_complete_diag',
                      'control_reboot_failed', 'wait_drained', 'register_screenshot', 'register_framebuffer')}
         if not required <= defined:
             raise RuntimeError('missing public API exports')

@@ -63,6 +63,7 @@ def main():
             'domain': ['tests/test_domain.c', 'soc/QcomUsbDmaDomain.c'],
             'buffer': ['tests/test_usb_buffer.c'],
             'control': ['tests/test_usb_control.c'],
+            'diagnostic': ['tests/test_usb_diagnostic.c'],
             'screenshot': ['tests/test_usb_screenshot.c', 'kernel/QcomUsbScreenshot.c'],
         }.items():
             exe = out / (name + '-' + label)
@@ -114,6 +115,7 @@ def main():
     wire = run([exe])
     (out / 'native-screenshot.wire').write_text(wire + '\n')
     checks['native-screenshot-control'] = 'backpressure, stale sequence, capture failure, reboot gate passed'
+    checks['diagnostic-host-cli'] = run([sys.executable, '-B', ROOT / 'tests/test_control_codec.py'])
     checks['screenshot-host-cli'] = run([sys.executable, '-B', ROOT / 'tests/test_screenshot.py',
         '--wire', out / 'native-screenshot.wire', '--output', out])
     report = {'hardware_verified': False, 'checks': checks,

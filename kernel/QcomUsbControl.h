@@ -27,7 +27,12 @@ enum sxnu_control_verb {
     SXNU_CONTROL_VERB_SCREENSHOT,
     SXNU_CONTROL_VERB_SHOTNEXT,
     /* Asks the reset layer for the bootloader target instead of a plain reset. */
-    SXNU_CONTROL_VERB_REBOOT_FASTBOOT
+    SXNU_CONTROL_VERB_REBOOT_FASTBOOT,
+    SXNU_CONTROL_VERB_DIAGSTATUS,
+    SXNU_CONTROL_VERB_DIAGARM,
+    SXNU_CONTROL_VERB_DIAGNEXT,
+    SXNU_CONTROL_VERB_DIAGCANCEL,
+    SXNU_CONTROL_VERB_DIAGRESET
 };
 
 struct sxnu_control_frame {
@@ -122,6 +127,21 @@ sxnu_control_parse_verb(const uint8_t *text, size_t bytes)
     if (bytes == 8u && text[0] == 'S' && text[1] == 'H' && text[2] == 'O' &&
         text[3] == 'T' && text[4] == 'N' && text[5] == 'E' && text[6] == 'X' &&
         text[7] == 'T') return SXNU_CONTROL_VERB_SHOTNEXT;
+    if (bytes == 10u && text[0] == 'D' && text[1] == 'I' && text[2] == 'A' &&
+        text[3] == 'G' && text[4] == 'S' && text[5] == 'T' && text[6] == 'A' &&
+        text[7] == 'T' && text[8] == 'U' && text[9] == 'S') return SXNU_CONTROL_VERB_DIAGSTATUS;
+    if (bytes == 7u && text[0] == 'D' && text[1] == 'I' && text[2] == 'A' &&
+        text[3] == 'G' && text[4] == 'A' && text[5] == 'R' && text[6] == 'M')
+        return SXNU_CONTROL_VERB_DIAGARM;
+    if (bytes == 8u && text[0] == 'D' && text[1] == 'I' && text[2] == 'A' &&
+        text[3] == 'G' && text[4] == 'N' && text[5] == 'E' && text[6] == 'X' &&
+        text[7] == 'T') return SXNU_CONTROL_VERB_DIAGNEXT;
+    if (bytes == 10u && text[0] == 'D' && text[1] == 'I' && text[2] == 'A' &&
+        text[3] == 'G' && text[4] == 'C' && text[5] == 'A' && text[6] == 'N' &&
+        text[7] == 'C' && text[8] == 'E' && text[9] == 'L') return SXNU_CONTROL_VERB_DIAGCANCEL;
+    if (bytes == 9u && text[0] == 'D' && text[1] == 'I' && text[2] == 'A' &&
+        text[3] == 'G' && text[4] == 'R' && text[5] == 'E' && text[6] == 'S' &&
+        text[7] == 'E' && text[8] == 'T') return SXNU_CONTROL_VERB_DIAGRESET;
     return SXNU_CONTROL_VERB_INVALID;
 }
 
@@ -136,6 +156,11 @@ sxnu_control_verb_name(enum sxnu_control_verb verb)
     case SXNU_CONTROL_VERB_SCREENSHOT: return "SCREENSHOT";
     case SXNU_CONTROL_VERB_SHOTNEXT: return "SHOTNEXT";
     case SXNU_CONTROL_VERB_REBOOT_FASTBOOT: return "REBOOT-FASTBOOT";
+    case SXNU_CONTROL_VERB_DIAGSTATUS: return "DIAGSTATUS";
+    case SXNU_CONTROL_VERB_DIAGARM: return "DIAGARM";
+    case SXNU_CONTROL_VERB_DIAGNEXT: return "DIAGNEXT";
+    case SXNU_CONTROL_VERB_DIAGCANCEL: return "DIAGCANCEL";
+    case SXNU_CONTROL_VERB_DIAGRESET: return "DIAGRESET";
     default: return "";
     }
 }
@@ -187,7 +212,7 @@ sxnu_control_parser_feed(struct sxnu_control_parser *parser, uint8_t byte,
 }
 
 /* Strict grammar:
- * SXNU1 <16hex session> <8hex seq> <HELLO|PING|STATUS|REBOOT|SCREENSHOT|SHOTNEXT> <8hex crc>
+ * SXNU1 <16hex session> <8hex seq> <fixed verb> <8hex crc>
  * CRC-32/IEEE covers every byte before the space immediately before the CRC. */
 static inline int
 sxnu_control_parse(const char *line, size_t bytes, struct sxnu_control_frame *frame)
@@ -247,7 +272,7 @@ sxnu_control_accept(const struct sxnu_control_state *state,
 {
     if (!state || !frame) return SXNU_CONTROL_VERB_INVALID;
     if (frame->verb < SXNU_CONTROL_VERB_HELLO ||
-        frame->verb > SXNU_CONTROL_VERB_REBOOT_FASTBOOT) return SXNU_CONTROL_VERB_INVALID;
+        frame->verb > SXNU_CONTROL_VERB_DIAGRESET) return SXNU_CONTROL_VERB_INVALID;
     if (frame->verb == SXNU_CONTROL_VERB_HELLO)
         return frame->session == 0 && frame->seq == 0 ?
                SXNU_CONTROL_VERB_HELLO : SXNU_CONTROL_VERB_INVALID;
@@ -263,7 +288,7 @@ sxnu_control_commit(struct sxnu_control_state *state,
                     enum sxnu_control_verb accepted)
 {
     if (!state || !frame || accepted < SXNU_CONTROL_VERB_HELLO ||
-        accepted > SXNU_CONTROL_VERB_REBOOT_FASTBOOT || frame->verb != accepted) return 0;
+        accepted > SXNU_CONTROL_VERB_DIAGRESET || frame->verb != accepted) return 0;
     if (accepted == SXNU_CONTROL_VERB_HELLO)
         return frame->session == 0 && frame->seq == 0;
     if (!state->session || frame->seq == 0 || frame->session != state->session ||

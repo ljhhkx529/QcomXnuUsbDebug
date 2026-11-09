@@ -6,7 +6,7 @@
 
 | 检查 | 覆盖 | 不代表 |
 | --- | --- | --- |
-| `tests/check.py` | 28 项：实际 C 传输/私有域/缓冲/控制/截图、ASan/UBSan、重定位资源、ELF/COFF、C 应答到分片 socket 和 PNG CLI | 真实硬件枚举/截图 |
+| `tests/check.py` | 31 项：实际 C 传输/私有域/缓冲/控制/诊断状态机/截图、ASan/UBSan、重定位资源、ELF/COFF、C 应答到分片 socket 和 PNG CLI | 真实硬件枚举/截图 |
 | `scripts/build.py` | 5 个 ARM64 XNU 对象、静态归档、来源 SHA、导入导出及禁止 identity fallback 审计 | 完整内核链接 |
 | `tests/check_xnu.py` | 20 项：补丁应用/撤销/重复/冲突/版本、六个真实单元开启与关闭编译、归档 hook 解析 | 设备启动或 reboot 成功 |
 
@@ -17,7 +17,7 @@
 1. 保存 SoC 来源、XNU revision、模块源码和归档 SHA、最终镜像 SHA 与启动参数。
 2. 使用消费者已有的临时启动和恢复流程，采集原始 USB 数据及命令/恢复元数据。
 3. 验证 serial、CDC full/high-speed、早期日志、正常 worker、长消息、压力和断线计数。
-4. 发送 HELLO/PING/STATUS；检查 session、控制开关及回压计数。
+4. 发送 HELLO/PING/STATUS；检查 session、控制开关及回压计数。再执行 DIAGSTATUS → DIAGARM → DIAGNEXT → DIAGSTATUS，确认只观察到 NOOP 的 queued/done，且 claims/finishes 各增加一、active/timeouts 回到零。
 5. 显示驱动注册真实扫描来源，保存 PNG 与元数据；与设备可见画面独立对照。
 6. 明确发送 REBOOT，确认正常关机日志、复位和恢复；`queued` 本身不足以验收。
 7. 如测试 panic，只有 `QCOM PANIC END` 表示模块确认两级发送队列排空；无标记不能认定采集完整。
@@ -34,6 +34,8 @@
 | `test_inspect.c` | 从所选 profile 读取时钟与 DWC3 状态，验证资源重定位 |
 | `test_usb_buffer.c` | CPU 积压、争用与容量限制 |
 | `test_usb_control.c` | CRC、分片解析、会话、序号、长度及请求预算 |
+| `test_usb_diagnostic.c` | 单步诊断状态机、非法迁移、取消、断连和 generation 回绕 |
+| `test_control_codec.py` | DIAG 主机 request/reply、固定字段、状态及整数边界 |
 | `test_usb_screenshot.c` | provider 注册、固定像素格式、RGB/RLE、快照游标和失败处理 |
 | `test_usb_screenshot_control.c` | 实际控制处理器的回压、重复序号、截图失败和重启回调要求 |
 | `test_screenshot.py` | C 应答经分片本地 socket 到 Mac CLI，验证 PNG 内容与 CRC |
@@ -52,7 +54,7 @@ python3 -B "$MODULE/tests/check.py" --target-clang "$TARGET_CLANG" --output tmp/
 
 宿主需要 clang 和可用的 ASan/UBSan 运行库；目标 clang 旁需有 `llvm-nm`。截图 CLI 测试只创建本地 Unix socket，不连接设备，需要执行环境允许创建该 socket。Python 导入使用脚本自身的位置定位 `scripts/`，无需设置 `PYTHONPATH`。
 
-默认共 28 项检查。共享 DWC3 模型和 ELF/COFF 编译不选择任何 SoC 配置，覆盖独立描述符实例和调用方字符串复制。它们各运行一次，避免在两个平台 profile 下重复执行相同检查。人工重定位配置沿用同一寄存器布局，用于检查地址、SID、IOVA 和时钟偏移参数化；它不代表新增支持的 SoC。历史 identity qualifier 只在 SM8550 夹具上运行，原生后端仍只使用私有转换域。
+默认共 31 项检查。共享 DWC3 模型和 ELF/COFF 编译不选择任何 SoC 配置，覆盖独立描述符实例和调用方字符串复制。它们各运行一次，避免在两个平台 profile 下重复执行相同检查。人工重定位配置沿用同一寄存器布局，用于检查地址、SID、IOVA 和时钟偏移参数化；它不代表新增支持的 SoC。历史 identity qualifier 只在 SM8550 夹具上运行，原生后端仍只使用私有转换域。
 
 XNU 检查需要按 [integration.md](integration.md) 生成模块归档，并提供该版本内核和编译记录：
 

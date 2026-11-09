@@ -4,10 +4,17 @@
 #include "../include/QcomXnuUsbDebug.h"
 #include "kernel/QcomUsbScreenshot.h"
 #include "kernel/QcomUsbControl.h"
+#include "kernel/QcomUsbDiagnostic.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static struct { struct sxnu_control_state state; } usb_control_context;
+static struct {
+    struct sxnu_control_state state;
+    struct sxnu_diag_state diag;
+    struct sxnu_diag_ticket diag_ticket;
+    unsigned int diag_ticket_active;
+    uint32_t diag_claims, diag_finishes, diag_timeouts;
+} usb_control_context;
 static unsigned control_hook_owned, control_reboot_requested, control_reboot_taken;
 static unsigned control_reboot_armed, control_reboot_seq, control_reboot_generation;
 static uint64_t control_reboot_session;
@@ -58,6 +65,7 @@ static void send_request(enum sxnu_control_verb verb, uint32_t seq)
 int main(void)
 {
     sxnu_control_state_reset(&usb_control_context.state, 7, 1);
+    sxnu_diag_init(&usb_control_context.diag, 1);
     assert(qcom_usb_debug_register_screenshot(capture, 0));
     blocked = 1; send_request(SXNU_CONTROL_VERB_SCREENSHOT, 1);
     assert(usb_control_context.state.last_seq == 0);
@@ -83,5 +91,43 @@ int main(void)
     assert(reset_claims == 2 && reset_modes == 2);
     assert(control_reboot_requested && control_reboot_seq == 6);
     assert(!control_hook_owned);
+    control_reboot_requested = 0;
+    blocked = 1; send_request(SXNU_CONTROL_VERB_DIAGARM, 7);
+    assert(usb_control_context.state.last_seq == 6 &&
+           usb_control_context.diag.phase == SXNU_DIAG_IDLE);
+    blocked = 0; send_request(SXNU_CONTROL_VERB_DIAGARM, 7);
+    assert(usb_control_context.state.last_seq == 7 &&
+           usb_control_context.diag.phase == SXNU_DIAG_ARMED);
+    /* A concurrent ARM is answered but cannot replace the live generation. */
+    send_request(SXNU_CONTROL_VERB_DIAGARM, 8);
+    assert(usb_control_context.state.last_seq == 8 &&
+           usb_control_context.diag.phase == SXNU_DIAG_ARMED &&
+           usb_control_context.diag.generation == 1);
+    send_request(SXNU_CONTROL_VERB_DIAGSTATUS, 9);
+    assert(usb_control_context.diag.phase == SXNU_DIAG_ARMED);
+    /* Backpressure preserves both sequence and diagnostic state. */
+    blocked = 1; send_request(SXNU_CONTROL_VERB_DIAGNEXT, 10);
+    assert(usb_control_context.state.last_seq == 9 &&
+           usb_control_context.diag.phase == SXNU_DIAG_ARMED);
+    blocked = 0; send_request(SXNU_CONTROL_VERB_DIAGNEXT, 10);
+    assert(usb_control_context.diag.phase == SXNU_DIAG_QUEUED &&
+           usb_control_context.diag.step == 1);
+    /* A second NEXT cannot create a second owner. */
+    send_request(SXNU_CONTROL_VERB_DIAGNEXT, 11);
+    assert(usb_control_context.state.last_seq == 11 &&
+           usb_control_context.diag.phase == SXNU_DIAG_QUEUED);
+    send_request(SXNU_CONTROL_VERB_DIAGCANCEL, 12);
+    assert(usb_control_context.diag.phase == SXNU_DIAG_IDLE &&
+           usb_control_context.diag.last_rc == SXNU_DIAG_CANCELLED);
+    send_request(SXNU_CONTROL_VERB_DIAGRESET, 13);
+    assert(usb_control_context.state.last_seq == 13 &&
+           usb_control_context.diag.phase == SXNU_DIAG_IDLE);
+    usb_control_context.diag.phase = SXNU_DIAG_FAILED;
+    usb_control_context.diag_ticket_active = 1;
+    send_request(SXNU_CONTROL_VERB_DIAGRESET, 14);
+    assert(usb_control_context.diag.phase == SXNU_DIAG_FAILED);
+    usb_control_context.diag_ticket_active = 0;
+    send_request(SXNU_CONTROL_VERB_DIAGRESET, 15);
+    assert(usb_control_context.diag.phase == SXNU_DIAG_IDLE);
     return 0;
 }

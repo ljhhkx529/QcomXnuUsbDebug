@@ -111,6 +111,16 @@ void qcom_usb_debug_poll(void);
 /* Worker-only opt-in. A qualified SoC profile may install the final PSCI
  * restart callback once, only when PE_halt_restart is NULL. No command runs. */
 int qcom_usb_debug_control_start(void);
+/* Claim one fixed diagnostic operation for a dedicated normal kernel thread.
+ * The returned generation/step form an ownership ticket; no address, length or
+ * register is accepted from the host. */
+int qcom_usb_debug_control_take_diag(uint32_t *generation, uint32_t *step);
+/* Advance only the deadline. A timed-out worker is not killed; its ownership
+ * remains visible until it returns or the machine is recovered. */
+int qcom_usb_debug_control_poll_diag(void);
+/* Submit the fixed worker's result from the USB worker. Stale or late results
+ * are rejected and cannot complete a newer diagnostic generation. */
+int qcom_usb_debug_control_complete_diag(uint32_t generation, uint32_t step, int result);
 /* One-shot handoff from the USB worker to a dedicated normal reboot thread. */
 int qcom_usb_debug_control_take_reboot(void);
 /* Consume the final restart request only after the ACK and TX backlog drained. */

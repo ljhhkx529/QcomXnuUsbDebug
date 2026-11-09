@@ -12,11 +12,13 @@ import zlib
 FRAME_BYTES = 128
 REPLY_BYTES = 512
 WORK_BYTES = 256
-VERBS = ('HELLO', 'PING', 'STATUS', 'REBOOT', 'REBOOT-FASTBOOT', 'SCREENSHOT', 'SHOTNEXT')
+VERBS = ('HELLO', 'PING', 'STATUS', 'REBOOT', 'REBOOT-FASTBOOT', 'SCREENSHOT', 'SHOTNEXT',
+         'DIAGSTATUS', 'DIAGARM', 'DIAGNEXT', 'DIAGCANCEL', 'DIAGRESET')
 FIELD_KEYS = frozenset((
     'session', 'last_seq', 'control', 'rx', 'rxo', 'tx', 'poll', 'usb',
     'er', 'bp', 'bo', 'ev', 'gen', 'rej', 'state', 'result',
     'width', 'height', 'bytes', 'encoded', 'crc32', 'frame', 'encoding', 'offset', 'data',
+    'provider', 'dgen', 'step', 'rc', 'claims', 'finishes', 'active', 'timeouts',
 ))
 HEX16 = re.compile(rb'[0-9a-fA-F]{16}')
 HEX8 = re.compile(rb'[0-9a-fA-F]{8}')
@@ -164,6 +166,31 @@ def validate_reply(reply):
     elif reply.verb in ('REBOOT', 'REBOOT-FASTBOOT', 'SCREENSHOT', 'SHOTNEXT'):
         if 'state' not in reply.fields:
             raise ControlError('command reply lacks its state')
+    elif reply.verb.startswith('DIAG'):
+        if not {'provider', 'state', 'dgen', 'step', 'rc', 'claims', 'finishes',
+                'active', 'timeouts'} <= set(reply.fields):
+            raise ControlError('diagnostic reply lacks its fixed state fields')
+        if reply.fields['provider'] != 'noop' or reply.fields['state'] not in {
+                'disabled', 'idle', 'armed', 'queued', 'running', 'done', 'failed'}:
+            raise ControlError('diagnostic provider or state is outside the fixed set')
+        try:
+            dgen = int(reply.fields['dgen'], 10)
+            step = int(reply.fields['step'], 10)
+            rc = int(reply.fields['rc'], 10)
+            claims = int(reply.fields['claims'], 10)
+            finishes = int(reply.fields['finishes'], 10)
+            active = int(reply.fields['active'], 10)
+            timeouts = int(reply.fields['timeouts'], 10)
+        except ValueError as exc:
+            raise ControlError('diagnostic counters are not decimal integers') from exc
+        if not 0 <= dgen <= 0xffffffff or not 0 <= step <= 0xffffffff or not -(1 << 31) <= rc < (1 << 31):
+            raise ControlError('diagnostic counters are outside fixed integer ranges')
+        if (not 0 <= claims <= 0xffffffff or not 0 <= finishes <= 0xffffffff or
+                active not in (0, 1) or not 0 <= timeouts <= 0xffffffff or
+                finishes > claims or timeouts > claims):
+            raise ControlError('diagnostic worker counters are outside fixed integer ranges')
+        if reply.verb == 'DIAGSTATUS' and reply.status != 'OK':
+            raise ControlError('DIAGSTATUS must be a successful snapshot')
     elif reply.status != 'OK' or not required[reply.verb] <= set(reply.fields):
         raise ControlError(f'{reply.verb} reply lacks its fixed status fields')
     if reply.verb == 'HELLO' and not required[reply.verb] <= set(reply.fields):

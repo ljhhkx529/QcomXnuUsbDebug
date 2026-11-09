@@ -61,7 +61,7 @@ static int capture_rgb(void *cookie, uint8_t *rgb, size_t capacity,
 
 ## 线协议及事务
 
-保留来源协议前缀 `SXNU1` / `SXNU1R`，前缀不表示板级依赖。请求包含 64 位 session、32 位递增 sequence、verb 和覆盖正文的 CRC32。HELLO 获取会话和最后序号，PING/STATUS 查询；REBOOT、SCREENSHOT、SHOTNEXT 使用同一事务序号规则。主机和内核 codec 实现格式、长度、CRC、会话及重放检查。控制命令不支持任意内存读取或代码执行。
+保留来源协议前缀 `SXNU1` / `SXNU1R`，前缀不表示板级依赖。请求包含 64 位 session、32 位递增 sequence、verb 和覆盖正文的 CRC32。HELLO 获取会话和最后序号，PING/STATUS 查询；REBOOT、SCREENSHOT、SHOTNEXT 及 DIAG 命令使用同一事务序号规则。主机和内核 codec 实现格式、长度、CRC、会话及重放检查。控制命令不支持任意内存读取或代码执行。
 
 控制应答最大 512 字节。只有完整应答排入发送队列才提交命令序号及截图游标；回压不会消耗数据，旧序号不会重复执行命令。会话轮换会取消旧快照；接受重启也取消快照。
 
@@ -72,6 +72,13 @@ static int capture_rgb(void *cookie, uint8_t *rgb, size_t capacity,
 | REBOOT | `state=queued` | `nohook` 或已有重启请求 |
 | SCREENSHOT | `state=ready`，宽高、原始/编码长度、CRC、frame、encoding | `unavailable`、`capture-failed`、`busy` |
 | SHOTNEXT | `state=data`，frame/offset/data | `noimage` 或 `done` |
+| DIAGSTATUS | `provider=noop`、state/dgen/step/rc 及 claims/finishes/active/timeouts | 会话/序号/CRC 不合法时拒绝 |
+| DIAGARM | `state=armed`，诊断 generation 加一 | 非 idle 时 `ERR rc=-1` |
+| DIAGNEXT | ACK `state=queued step=1`；随后执行固定 NOOP | 未 ARM 时 `ERR rc=-1` |
+| DIAGCANCEL | 只取消 armed/queued，返回 idle | running/done/idle 时 `ERR rc=-1` |
+| DIAGRESET | done/failed 回到 idle | 其他状态 `ERR rc=-1` |
+
+当前 diagnostic provider 固定为 `noop`：`DIAGNEXT` 应答成功入队并提交 sequence 后，由一个一次性正常内核线程执行固定空操作，USB worker 再提交结果。claims/finishes/active/timeouts 用于审计领取、返回、活动资源和 deadline；重复领取及迟到 completion 不得改变新 generation。它不创建音频线程，不映射 SMEM，不访问任意地址，也不是内核 fault containment。未来 provider 仍必须使用固定 operation id，不能接受主机提供的地址、长度或寄存器编号。
 
 frame 是生成快照的命令序号；每块最多 192 字节，使用 hex 放入 data 字段。`encoding=rgb` 表示紧密 RGB888；`rle` 为连续 `[count,R,G,B]` 四字节组，count 为 1..255，仅当编码较短时采用。CRC32 针对解码后的整帧 RGB。Mac 校验会话、事务、frame、严格连续 offset、长度及整帧 CRC，之后用标准库生成 8bit RGB PNG，并打印尺寸、CRC 和 SHA256。
 

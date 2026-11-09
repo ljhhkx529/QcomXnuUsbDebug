@@ -106,6 +106,7 @@ python3 -B "$MODULE/scripts/collect-xnu-usb.py" \
 ```sh
 python3 -B "$MODULE/scripts/xnu_usb_control.py" --socket tmp/qud-run/capture/usb-control.sock hello
 python3 -B "$MODULE/scripts/xnu_usb_control.py" --socket tmp/qud-run/capture/usb-control.sock status
+python3 -B "$MODULE/scripts/xnu_usb_control.py" --socket tmp/qud-run/capture/usb-control.sock diagstatus
 python3 -B "$MODULE/scripts/screenshot.py" --socket tmp/qud-run/capture/usb-control.sock --output tmp/qud-run/screen.png
 python3 -B "$MODULE/scripts/xnu_usb_control.py" --socket tmp/qud-run/capture/usb-control.sock reboot
 ```
@@ -122,7 +123,7 @@ python3 -B "$MODULE/tests/check_xnu.py" \
   --output tmp/qud-integration-check
 ```
 
-第一组共 28 项，运行实际 C 传输/私有域/缓冲/控制/截图模型及 SM8550 历史 qualifier，真实 C 应答到 Mac PNG CLI 的分片 socket 测试，以及 ELF/COFF 交叉编译。第二组共 20 项，从 `git show` 读取锁定源码，在独立 fixture 检验应用/撤销/冲突，编译六个输出与 worker 单元的开启/关闭版本，核对 hook 导入与归档导出。两者不修改传入的 XNU 树。
+第一组共 31 项，运行实际 C 传输/私有域/缓冲/控制/诊断状态机/截图模型及 SM8550 历史 qualifier，真实 C 应答到 Mac CLI 的分片 socket 测试，以及 ELF/COFF 交叉编译。第二组共 20 项，从 `git show` 读取锁定源码，在独立 fixture 检验应用/撤销/冲突，编译六个输出与 worker 单元的开启/关闭版本，核对 hook 导入与归档导出。两者不修改传入的 XNU 树。
 
 完成这些检查后，还需链接完整内核，并在设备上验证 USB、重启和显示。保存镜像、源码 revision、配置、完整原始采集和恢复记录；容量及证据保留规则沿用 workspace 约束。
 

@@ -13,7 +13,7 @@
  
  #if (DEVELOPMENT || DEBUG)
  #include <kern/debug.h>
-@@ -1268,11 +1274,275 @@
+@@ -1268,11 +1274,277 @@
  	lock_trace = 1;
  }
  

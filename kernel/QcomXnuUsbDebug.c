@@ -1266,6 +1266,21 @@ int qcom_usb_debug_control_poll_diag(void)
     if (rc == SXNU_DIAG_TIMEOUT) usb_control_context.diag_timeouts++;
     return rc;
 }
+int qcom_usb_debug_control_run_diag(uint32_t generation, uint32_t step)
+{
+    const struct sxnu_diag_step *info;
+    /* Called from the diagnostic worker thread: the ticket must still be the one it was claimed with, and the step must
+     * be compiled in and implemented. Everything else is refused rather than reported as success. */
+    if (!usb_control_context.diag_ticket_active ||
+        usb_control_context.diag_ticket.generation != generation ||
+        usb_control_context.diag_ticket.step != step) return SXNU_DIAG_STALE;
+    info = sxnu_diag_step_info(step);
+    if (!info || !info->implemented) return SXNU_DIAG_REFUSED;
+    /* The one implemented step is the no-op: its whole content is that a thread ran and returned. Steps that touch
+     * memory or registers get their own implementation here, one at a time. */
+    return SXNU_DIAG_OK;
+}
+
 int qcom_usb_debug_control_complete_diag(uint32_t generation, uint32_t step, int result)
 {
     int rc;

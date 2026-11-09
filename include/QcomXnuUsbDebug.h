@@ -120,6 +120,9 @@ int qcom_usb_debug_control_take_diag(uint32_t *generation, uint32_t *step);
 int qcom_usb_debug_control_poll_diag(void);
 /* Submit the fixed worker's result from the USB worker. Stale or late results
  * are rejected and cannot complete a newer diagnostic generation. */
+/* Runs the step a claimed ticket owns, inside the diagnostic worker thread. No sleeping, no waiting for USB, no
+ * allocation: it returns a result for the service to commit when the worker reports back. */
+int qcom_usb_debug_control_run_diag(uint32_t generation, uint32_t step);
 int qcom_usb_debug_control_complete_diag(uint32_t generation, uint32_t step, int result);
 /* One-shot handoff from the USB worker to a dedicated normal reboot thread. */
 int qcom_usb_debug_control_take_reboot(void);

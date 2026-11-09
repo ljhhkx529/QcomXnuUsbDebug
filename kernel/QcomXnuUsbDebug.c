@@ -6,6 +6,7 @@
 #include "QcomUsbBuffer.h"
 #include "QcomUsbControl.h"
 #include "QcomUsbDiagnostic.h"
+#include "QcomUsbDiagSteps.h"
 #include "QcomUsbScreenshot.h"
 #include "../usb/Dwc3.h"
 #include "../soc/QcomUsbQualify.h"
@@ -41,6 +42,8 @@ static uint8_t usb_context[NATIVE_CONTEXT_BYTES] __attribute__((aligned(DWC3_CON
 static volatile unsigned int usb_busy;
 static volatile unsigned int usb_diag_enabled, usb_diag_checkpoint, usb_diag_resetting, usb_diag_target;
 static volatile unsigned int usb_diag_mode, usb_diag_polling;
+/* The step a single DIAGNEXT will queue: the ladder is the provider's order, not something the host names. */
+static unsigned int usb_diag_next_step = SXNU_DIAG_STEP_NOOP;
 static uint8_t usb_log_bytes[SOC_USB_LOG_BUFFER_BYTES];
 static struct soc_usb_buffer usb_log_buffer = {
     .data = usb_log_bytes, .capacity = sizeof(usb_log_bytes)
@@ -957,6 +960,18 @@ static size_t control_reply_status(char *reply, size_t capacity,
         !sxnu_control_writer_decimal(&writer, status->control_rejected)) return 0;
     return sxnu_control_reply_finish(&writer);
 }
+/* The ladder, behind two helpers: the control handler is compiled on its own by a host test that stands in for these
+ * rather than for the catalogue, the state machine and the cursor all at once. */
+static int diag_queue_next(struct sxnu_diag_state *state)
+{
+    return sxnu_diag_next_id(state, usb_diag_next_step);
+}
+
+static void diag_ladder_restart(void)
+{
+    usb_diag_next_step = SXNU_DIAG_STEP_NOOP;
+}
+
 static size_t control_reply_reboot(char *reply, size_t capacity,
                                    const struct sxnu_control_frame *frame,
                                    const char *status, const char *reason)
@@ -1033,19 +1048,22 @@ static void control_handle_frame(const struct sxnu_control_frame *frame,
         reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_DIAGNEXT:
-        diag_result = sxnu_diag_next(&diag_candidate);
+        diag_result = diag_queue_next(&diag_candidate);
         diag_update = diag_result == SXNU_DIAG_OK;
         reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_DIAGCANCEL:
         diag_result = sxnu_diag_cancel(&diag_candidate);
         diag_update = diag_result == SXNU_DIAG_OK;
+        if (diag_update) diag_ladder_restart();
         reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_DIAGRESET:
         diag_result = usb_control_context.diag_ticket_active ? SXNU_DIAG_BAD_STATE :
                       sxnu_diag_reset(&diag_candidate);
         diag_update = diag_result == SXNU_DIAG_OK;
+        /* A reset puts the ladder back at its first step: an operator who resets is starting over, not resuming. */
+        if (diag_update) diag_ladder_restart();
         reply_bytes = control_reply_diag(reply, sizeof(reply), frame, &diag_candidate, diag_result);
         break;
     case SXNU_CONTROL_VERB_SCREENSHOT: {
@@ -1257,6 +1275,10 @@ int qcom_usb_debug_control_complete_diag(uint32_t generation, uint32_t step, int
     rc = sxnu_diag_finish(&usb_control_context.diag, &usb_control_context.diag_ticket,
                           result, counter());
     if (rc != SXNU_DIAG_STALE) usb_control_context.diag_finishes++;
+    /* Only a completed step advances the ladder; a failed or timed-out one leaves the cursor where it was, so the next
+     * request asks for the same step again instead of quietly skipping past a failure. */
+    if (rc == SXNU_DIAG_OK && usb_control_context.diag.phase == SXNU_DIAG_DONE)
+        usb_diag_next_step = sxnu_diag_step_after(step);
     usb_control_context.diag_ticket_active = 0u;
     return rc;
 }

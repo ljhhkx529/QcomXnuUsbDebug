@@ -5,6 +5,7 @@
 #include "kernel/QcomUsbScreenshot.h"
 #include "kernel/QcomUsbControl.h"
 #include "kernel/QcomUsbDiagnostic.h"
+#include "kernel/QcomUsbDiagSteps.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,19 @@ int qcom_reset_request(int mode) { ++reset_modes; (void)mode; return 1; }
 int qcom_usb_debug_control_take_reboot(void) { ++reset_claims; return 1; }
 static unsigned soc_usb_buffer_pending(struct usb_log_buffer_stub *buffer) { return buffer->pending; }
 static void delay_us(unsigned int a, unsigned int b) { (void)a; (void)b; }
+
+/* The extracted handler calls these two; the ladder itself is proved by its own test. */
+/* The handler's test double: queue the ladder's first step the way the real one does. The catalogue, the ordering and
+ * the refusals are covered by tests/test_usb_diag_steps.c, which links the real implementation. */
+static int diag_queue_next(struct sxnu_diag_state *state)
+{
+    if (!state || state->phase != SXNU_DIAG_ARMED) return SXNU_DIAG_BAD_STATE;
+    state->step = SXNU_DIAG_STEP_NOOP;
+    state->phase = SXNU_DIAG_QUEUED;
+    return SXNU_DIAG_OK;
+}
+
+static void diag_ladder_restart(void) {}
 
 #include "control-handler.inc"
 static int capture(void *cookie, uint8_t *rgb, size_t capacity, uint32_t *w, uint32_t *h)

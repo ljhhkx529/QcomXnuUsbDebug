@@ -23,7 +23,8 @@ enum sxnu_diag_result {
     SXNU_DIAG_CANCELLED = -2,
     SXNU_DIAG_DISCONNECTED = -3,
     SXNU_DIAG_TIMEOUT = -4,
-    SXNU_DIAG_STALE = -5
+    SXNU_DIAG_STALE = -5,
+    SXNU_DIAG_REFUSED = -6   /* the step exists but this build does not allow it */
 };
 
 struct sxnu_diag_state {

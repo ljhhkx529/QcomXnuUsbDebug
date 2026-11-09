@@ -64,11 +64,18 @@ def main():
             'buffer': ['tests/test_usb_buffer.c'],
             'control': ['tests/test_usb_control.c'],
             'diagnostic': ['tests/test_usb_diagnostic.c'],
+            'diagsteps': ['tests/test_usb_diag_steps.c', 'kernel/QcomUsbDiagSteps.c'],
             'screenshot': ['tests/test_usb_screenshot.c', 'kernel/QcomUsbScreenshot.c'],
         }.items():
             exe = out / (name + '-' + label)
             run([host, *base, flag, '-pthread', *[ROOT / u for u in units], '-o', exe])
             checks[name + '-' + label] = run([exe])
+            if label == 'diagsteps':
+                # The same test built with the write gate open, so both sides of the gate are exercised.
+                exe_writing = out / (name + '-diagsteps-writing')
+                run([host, *base, flag, '-DSXNU_DIAG_ALLOW_WRITE_STEPS',
+                     *[ROOT / u for u in ['tests/test_usb_diag_steps.c', 'kernel/QcomUsbDiagSteps.c']], '-o', exe_writing])
+                checks[name + '-diagsteps-writing'] = run([exe_writing])
             if label == 'screenshot':
                 checks[name + '-fixed-framebuffer'] = run([exe, 'fixed'])
         # The inherited-state inspector must read exactly the selected layout.

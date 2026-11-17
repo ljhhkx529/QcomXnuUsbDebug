@@ -88,6 +88,9 @@ typedef struct qcom_usb_debug_status {
     uint64_t rx_overflow, control_replies;
     uint32_t rx_pending, rx_generation;
     uint32_t control_enabled, control_hook_owned, control_reboot_state, control_rejected;
+    /* Latched on the first poll failure; readable by the independent on-screen status window. */
+    int32_t dwc3_failed;
+    uint32_t dwc3_last_event;
 } qcom_usb_debug_status;
 
 #ifdef __cplusplus

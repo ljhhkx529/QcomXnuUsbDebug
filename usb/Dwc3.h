@@ -83,6 +83,8 @@ struct dwc3_snapshot {
 };
 /* Read-only diagnostics, for callers that already own powered MMIO access. */
 void dwc3_snapshot(struct dwc3 *dev, struct dwc3_snapshot *snapshot);
+/* Failure latch only: no MMIO reads after an I/O fault. */
+void dwc3_failure_state(const struct dwc3 *dev, int32_t *failed, uint32_t *last_event);
 /* Stops DMA. Do not release mapping until this succeeds. */
 int dwc3_stop(struct dwc3 *dev);
 

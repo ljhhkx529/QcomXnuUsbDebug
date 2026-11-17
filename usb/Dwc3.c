@@ -629,6 +629,11 @@ void dwc3_snapshot(struct dwc3 *d, struct dwc3_snapshot *s)
     s->rx_overflow = d->rx_overflow;
     for (ep = 0; ep < EP_COUNT; ep++) if (d->active[ep]) s->active_endpoints |= 1u << ep;
 }
+void dwc3_failure_state(const struct dwc3 *d, int32_t *failed, uint32_t *last_event)
+{
+    if (failed) *failed = d ? d->failed : 0;
+    if (last_event) *last_event = d ? d->last_event : 0;
+}
 int dwc3_stop(struct dwc3 *d)
 {
     unsigned ep;

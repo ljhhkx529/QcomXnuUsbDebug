@@ -39,14 +39,23 @@ static size_t control_reply_status(char *p, size_t n, const struct sxnu_control_
  * Neither the layer nor the console is part of this model, so both are stubbed: the checks below are
  * about the wire rules (backpressure, stale sequence, reboot gate), not about the SoC reset. */
 unsigned qcom_usb_debug_control_fastboot;
-struct usb_log_buffer_stub { unsigned pending; } usb_log_buffer;
 /* The handler claims an accepted request so the module worker cannot commit it too, then asks the
  * reset layer for a mode. The model counts both instead of running either. */
 static int reset_claims, reset_modes;
 int qcom_reset_request(int mode) { ++reset_modes; (void)mode; return 1; }
 int qcom_usb_debug_control_take_reboot(void) { ++reset_claims; return 1; }
-static unsigned soc_usb_buffer_pending(struct usb_log_buffer_stub *buffer) { return buffer->pending; }
-static void delay_us(unsigned int a, unsigned int b) { (void)a; (void)b; }
+/* The production handler freezes the console stream while it waits for the reply to leave the
+ * transmit FIFO, then asks the transmitter whether it did. Neither the console nor the
+ * controller is part of this model, so both are stubbed. The model asserts that the freeze is
+ * raised before the reset is requested, which is the ordering the real handler relies on. */
+static volatile unsigned int control_tx_frozen;
+static unsigned control_wait_calls;
+static int control_wait_reply_sent(unsigned int timeout_ms)
+{
+    (void)timeout_ms;
+    ++control_wait_calls;
+    return 1;
+}
 
 /* The extracted handler calls these two; the ladder itself is proved by its own test. */
 /* The handler's test double: queue the ladder's first step the way the real one does. The catalogue, the ordering and
@@ -101,11 +110,15 @@ int main(void)
     send_request(SXNU_CONTROL_VERB_REBOOT, 5);
     assert(reset_claims == 1 && reset_modes == 1);
     assert(control_reboot_requested && control_reboot_session == 7 && control_reboot_seq == 5);
+    /* The console must be frozen and the transmitter must have been given the chance to deliver
+     * the reply before the reset is requested, otherwise the reply is lost in the FIFO. */
+    assert(control_tx_frozen == 1 && control_wait_calls == 1);
     control_reboot_requested = 0;
     send_request(SXNU_CONTROL_VERB_REBOOT_FASTBOOT, 6);
     assert(qcom_usb_debug_control_fastboot == 1);
     assert(reset_claims == 2 && reset_modes == 2);
     assert(control_reboot_requested && control_reboot_seq == 6);
+    assert(control_tx_frozen == 1 && control_wait_calls == 2);
     assert(!control_hook_owned);
     control_reboot_requested = 0;
     blocked = 1; send_request(SXNU_CONTROL_VERB_DIAGARM, 7);

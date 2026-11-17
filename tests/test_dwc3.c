@@ -10,12 +10,12 @@
 _Alignas(4096) static uint8_t dma[DWC3_DMA_BYTES];
 _Alignas(8) static uint8_t context[20480];
 static uint32_t regs[0xd000 / 4], producer;
-static unsigned syncs, from_syncs, delays, writes, last_in_fifo;
+static unsigned syncs, from_syncs, delays, reads, writes, last_in_fifo;
 static void *last_from_pointer;
 static size_t last_from_bytes;
 static int timeout_commands;
 static const uint64_t dma_bus = UINT64_C(0x123400000);
-static uint32_t read32(void *c, uint32_t reg) { (void)c; assert(reg < sizeof(regs)); return regs[reg / 4]; }
+static uint32_t read32(void *c, uint32_t reg) { (void)c; reads++; assert(reg < sizeof(regs)); return regs[reg / 4]; }
 static void write32(void *c, uint32_t reg, uint32_t value)
 {
     (void)c; writes++;
@@ -304,6 +304,15 @@ int main(void)
     eptrb(4)->ctrl &= ~DWC3_TRB_CTRL_HWO;
     event((4u << 1) | (DWC3_DEPEVT_XFERCOMPLETE << 6));
     assert(dwc3_poll(dev, 32) == -8);
+    {
+        int32_t failed = 0;
+        uint32_t last_event = 0;
+        unsigned before_failure_read = reads;
+        dwc3_failure_state(dev, &failed, &last_event);
+        assert(failed == -8);
+        assert(last_event == ((4u << 1) | (DWC3_DEPEVT_XFERCOMPLETE << 6)));
+        assert(reads == before_failure_read); /* fault snapshot never touches MMIO */
+    }
     assert(dwc3_rx_pending(dev) == 0);
     puts("PASS: OUT residual/cache-sync ordering, finite RX overflow, reset clearing and strict length rejection");
     unsigned previous_writes = writes;

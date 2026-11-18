@@ -19,6 +19,9 @@
  * never a host-provided address, length, attribute or register. */
 extern int fuxi_audio_diag_run(unsigned int step);
 extern unsigned int fuxi_audio_diag_resources(void);
+/* The modem's own diagnostics, in the same page/value layout as the audio's: the page in bits 16..19 and
+ * the value in bits 20..31. The two rotate separately, so both are readable at once. */
+extern unsigned int fuxi_modem_diag_resources(void);
 
 #define NATIVE_CONTEXT_BYTES DWC3_CONTEXT_BYTES
 #define GCC_BYTES QUD_GCC_BYTES
@@ -1099,6 +1102,8 @@ static size_t control_reply_diag(char *reply, size_t capacity,
         !sxnu_control_writer_decimal(&writer, usb_control_context.diag_ticket_active) ||
         !sxnu_control_writer_text(&writer, " resources=") ||
         !sxnu_control_writer_decimal(&writer, fuxi_audio_diag_resources()) ||
+        !sxnu_control_writer_text(&writer, " modem=") ||
+        !sxnu_control_writer_decimal(&writer, fuxi_modem_diag_resources()) ||
         !sxnu_control_writer_text(&writer, " timeouts=") ||
         !sxnu_control_writer_decimal(&writer, usb_control_context.diag_timeouts)) return 0;
     return sxnu_control_reply_finish(&writer);

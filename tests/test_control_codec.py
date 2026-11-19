@@ -45,6 +45,16 @@ def main():
     refuses(lambda: codec.validate_reply(codec.parse_reply(reply('DIAGSTATUS', 'ERR'))))
     refuses(lambda: codec.validate_reply(replace(valid,
             fields={key: value for key, value in valid.fields.items() if key != 'step'})))
+
+    # The modem's counters ride in their own field. The reply the device sent on 2026-11-19
+    # carried it, and the field name was outside the bounded set, so every modem reading was
+    # refused by the parser. The reply is replayed here so the field stays accepted.
+    device = codec.parse_reply(reply('DIAGSTATUS', 'OK',
+        'active=0 claims=0 dgen=0 finishes=0 modem=786432 provider=ladder rc=0 '
+        'resources=794368 state=idle step=0 timeouts=0'))
+    assert device.fields['modem'] == '786432', 'the modem field must survive the parser'
+    # The value is a page-and-value pair in one number, so it is read as a plain number.
+    assert int(device.fields['modem']) == 786432, 'the modem field is a number'
     print('PASS diagnostic request/reply codec, fixed fields and numeric bounds')
 
 

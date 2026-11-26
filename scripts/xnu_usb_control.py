@@ -19,6 +19,7 @@ FIELD_KEYS = frozenset((
     'er', 'bp', 'bo', 'ev', 'gen', 'rej', 'state', 'result',
     'width', 'height', 'bytes', 'encoded', 'crc32', 'frame', 'encoding', 'offset', 'data',
     'provider', 'dgen', 'step', 'rc', 'claims', 'finishes', 'active', 'resources', 'timeouts',
+    'modem',
 ))
 HEX16 = re.compile(rb'[0-9a-fA-F]{16}')
 HEX8 = re.compile(rb'[0-9a-fA-F]{8}')

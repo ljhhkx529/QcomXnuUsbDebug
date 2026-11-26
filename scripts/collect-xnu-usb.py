@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Capture a future native XNU CDC console directly. No ADB or device writes."""
+import os
 import argparse,datetime,hashlib,importlib.util,json,os,plistlib,select,signal,socket,subprocess,sys,termios,time,tty
 from pathlib import Path
 
@@ -22,7 +23,7 @@ def find(serial,wait,observations=None,should_stop=None):
  end=time.monotonic()+wait
  while time.monotonic()<end:
   if should_stop and should_stop():raise CaptureStopped()
-  q=subprocess.run(['ioreg','-a','-l','-r','-c','IOUSBHostDevice'],capture_output=True,timeout=10);devices=[]
+  q=subprocess.run([os.environ.get('IOREG', '/usr/sbin/ioreg'),'-a','-l','-r','-c','IOUSBHostDevice'],capture_output=True,timeout=10);devices=[]
   if q.returncode==0 and q.stdout.strip():
    try:devices=plistlib.loads(q.stdout)
    except plistlib.InvalidFileException:pass

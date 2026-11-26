@@ -96,14 +96,14 @@ def main():
         p.error('refusing to overwrite an existing image')
     try:
         deadline = time.monotonic() + a.timeout
-        first = execute_cli_request(a.socket, 'SCREENSHOT', min(5, a.timeout))
+        first = execute_cli_request(a.socket, 'SCREENSHOT', min(120, a.timeout))
         seq = first.seq
         def next_reply():
             nonlocal seq
             if seq == 0xffffffff:
                 raise ControlError('sequence exhausted')
             seq += 1
-            with UnixControlClient(a.socket, min(5, max(0.001, deadline - time.monotonic()))) as client:
+            with UnixControlClient(a.socket, min(30, max(0.001, deadline - time.monotonic()))) as client:
                 reply = client.request('SHOTNEXT', first.session, seq)
             if reply.seq != seq or reply.session != first.session:
                 raise ControlError('control transaction mismatch')

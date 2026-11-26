@@ -58,7 +58,7 @@ def atomic_record(path,record):
 
 class ControlBridge:
  """One serial reader with a bounded, nonblocking private Unix socket bridge."""
- MAX_CLIENTS=4;REQUEST_TIMEOUT=5.0;RESPONSE_TIMEOUT=5.0
+ MAX_CLIENTS=4;REQUEST_TIMEOUT=120.0;RESPONSE_TIMEOUT=30.0
  def __init__(self,path,serial_fd,metadata_path):
   self.path=Path(path);self.serial_fd=serial_fd
   if os.path.lexists(self.path):raise FileExistsError('control socket already exists; refusing to replace it')
